@@ -236,7 +236,7 @@ function buildVerifiedAnchors(pitchRect) {
   return {
     zamek: makeAnchor('zamek', zamekP, 150, 102, 40, 78),
     pivovar: makeAnchor('pivovar', pivovarP, 156, 100, 96, 12),
-    babicka: makeAnchor('babicka', babickaP, 104, 72, 18, 62),
+    babicka: makeAnchor('babicka', babickaP, 104, 72, -76, 0),
     coop: makeAnchor('coop', coopP, 96, 68, -10, 56),
     urad: makeAnchor('urad', uradP, 104, 72, 10, 58),
     tivoli: makeAnchor('tivoli', tivoliP, 108, 72, -10, 56),

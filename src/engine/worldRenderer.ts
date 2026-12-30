@@ -1452,14 +1452,14 @@ export class WorldRenderer {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Low wooden garden fence with open front entrance
+    // Low wooden garden fence with open west entrance toward Pivovarská street
     ctx.strokeStyle = '#8b623b';
     ctx.lineWidth = 3;
     ctx.setLineDash([7, 4]);
     ctx.strokeRect(fp.x - 16, fp.y - 8, fp.w + 32, fp.h + 30);
     ctx.setLineDash([]);
     ctx.fillStyle = '#e7dcc2';
-    ctx.fillRect(cx - 18, fp.y + fp.h + 18, 36, 8);
+    ctx.fillRect(fp.x - 19, fp.y + fp.h / 2 - 16, 8, 32);
 
     // Greenhouse shadow
     ctx.fillStyle = 'rgba(46, 56, 40, 0.22)';
