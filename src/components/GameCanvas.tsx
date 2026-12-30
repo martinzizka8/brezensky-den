@@ -126,6 +126,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const lastBubbleNonceRef = useRef<number | null>(null);
   const viewSizeRef = useRef<{ w: number; h: number }>({ w: 1280, h: 720 });
   const zoomRef = useRef<number>(1.0);
+  const userZoomedRef = useRef<boolean>(false);
+  const activePointersRef = useRef<Map<number, Vec2>>(new Map());
+  const pinchRef = useRef<{ startDist: number; startZoom: number } | null>(null);
+  const MIN_ZOOM = 0.45;
+  const MAX_ZOOM = 1.85;
 
   // Touch / mobile mode & virtual joystick refs (zero re-renders during drag)
   const [isTouchMode, setIsTouchMode] = useState<boolean>(detectTouchMode);
@@ -383,8 +388,25 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     if (paused) {
       keysRef.current.clear();
       clickTargetRef.current = null;
+      activePointersRef.current.clear();
+      pinchRef.current = null;
     }
   }, [paused, gameState.phase, isTouchMode]);
+
+  // Prevent browser page zoom during two-finger pinch on the game canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const preventNativePinch = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        e.preventDefault();
+      }
+    };
+    canvas.addEventListener('touchmove', preventNativePinch, { passive: false });
+    return () => {
+      canvas.removeEventListener('touchmove', preventNativePinch);
+    };
+  }, []);
 
   // Main 60fps simulation & rendering loop
   useEffect(() => {
@@ -403,7 +425,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       const w = Math.max(320, Math.floor(rect.width));
       const h = Math.max(240, Math.floor(rect.height));
       viewSizeRef.current = { w, h };
-      zoomRef.current = computeAdaptiveZoom(w);
+      if (!userZoomedRef.current) {
+        zoomRef.current = computeAdaptiveZoom(w);
+      }
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       canvas.style.width = `${w}px`;
@@ -625,8 +649,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       ctx.translate(vw / 2 - camCenterX * zoom, vh / 2 - camCenterY * zoom);
       ctx.scale(zoom, zoom);
 
-      // 1. Static cached cartographic world
-      renderer.drawBase(ctx, md, gs.timeOfDay, camLeft, camTop, visW, visH);
+      // 1. Static cached cartographic world (clamped safely when zoomed far out)
+      const safeLeft = Math.max(0, camLeft);
+      const safeTop = Math.max(0, camTop);
+      const safeVisW = Math.min(md.width - safeLeft, camLeft + visW - safeLeft);
+      const safeVisH = Math.min(md.height - safeTop, camTop + visH - safeTop);
+      renderer.drawBase(ctx, md, gs.timeOfDay, safeLeft, safeTop, safeVisW, safeVisH);
 
       // 2. Animated Labe river + ferry + steamer
       renderer.drawRiver(ctx, md, sim.time);
@@ -695,7 +723,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       for (const d of drawables) d.draw();
 
       // 8. Swaying trees, waving flags, chimney smoke, street signs & atmospheric glaze
-      renderer.drawForegroundWorld(ctx, md, gs.timeOfDay, sim.time, camLeft, camTop, visW, visH);
+      renderer.drawForegroundWorld(ctx, md, gs.timeOfDay, sim.time, safeLeft, safeTop, safeVisW, safeVisH);
 
       // 9. Speech bubbles crisp above trees & tint (using exact zoomed transform)
       ctx.save();
@@ -716,12 +744,35 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     };
   }, [mapData]);
 
-  // Pointer click/tap handler on canvas (exact inverse of adaptive zoom transform)
+  // Pointer handler on canvas: two-finger pinch-to-zoom + direct tap only on nearby NPC/collectible (no tap-to-walk!)
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (paused || gameState.phase !== 'playing') return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture is unavailable
+    }
+
+    const pt = { x: e.clientX, y: e.clientY };
+    activePointersRef.current.set(e.pointerId, pt);
+
+    if (activePointersRef.current.size === 2) {
+      const [p1, p2] = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      pinchRef.current = {
+        startDist: Math.max(10, dist),
+        startZoom: zoomRef.current,
+      };
+      return;
+    }
+
+    if (activePointersRef.current.size > 2) return;
+    if (paused || gameState.phase !== 'playing') return;
+
+    // Single tap/click only interacts if already in reach (movement is strictly joystick / WASD)
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -730,39 +781,65 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     const wx = camRef.current.x + (sx - vw / 2) / zoom;
     const wy = camRef.current.y + (sy - vh / 2) / zoom;
 
-    // Clicking directly on an NPC walks there and auto-talks!
     for (const id of Object.keys(npcPositions) as NpcId[]) {
       const np = npcPositions[id];
-      if (Math.hypot(wx - np.x, wy - (np.y - 16)) <= 40) {
+      if (Math.hypot(wx - np.x, wy - (np.y - 16)) <= 44) {
         if (Math.hypot(playerPosRef.current.x - np.x, playerPosRef.current.y - np.y) <= INTERACT_NPC_DIST) {
           soundEngine.playClick();
           onInteractNpc(id);
-        } else {
-          clickTargetRef.current = { pos: { x: np.x, y: np.y + 8 }, autoNpc: id };
         }
         return;
       }
     }
 
-    // Clicking directly on an uncollected collectible walks there and picks it up!
     for (const col of COLLECTIBLES) {
       if (gameState.collectiblesFound.includes(col.id)) continue;
-      if (Math.hypot(wx - col.pos.x, wy - (col.pos.y - 6)) <= 34) {
+      if (Math.hypot(wx - col.pos.x, wy - (col.pos.y - 6)) <= 36) {
         if (
           Math.hypot(playerPosRef.current.x - col.pos.x, playerPosRef.current.y - col.pos.y) <=
           INTERACT_COLLECT_DIST
         ) {
           soundEngine.playClick();
           onCollectItem(col.id);
-        } else {
-          clickTargetRef.current = { pos: { ...col.pos }, autoCollect: col.id };
         }
         return;
       }
     }
+  };
 
-    // Otherwise walk/ride toward clicked spot
-    clickTargetRef.current = { pos: { x: wx, y: wy } };
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!activePointersRef.current.has(e.pointerId)) return;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointersRef.current.size === 2 && pinchRef.current) {
+      const [p1, p2] = Array.from(activePointersRef.current.values());
+      const curDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const nextZoom = pinchRef.current.startZoom * (curDist / pinchRef.current.startDist);
+      zoomRef.current = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+      userZoomedRef.current = true;
+    }
+  };
+
+  const handlePointerUpOrCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchRef.current = null;
+    }
+    const canvas = canvasRef.current;
+    if (canvas && canvas.hasPointerCapture?.(e.pointerId)) {
+      try {
+        canvas.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    if (paused) return;
+    const factor = e.deltaY > 0 ? 0.9 : 1.1;
+    zoomRef.current = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomRef.current * factor));
+    userZoomedRef.current = true;
   };
 
   // Virtual analog joystick pointer handlers (DOM-ref transform for silky 60fps)
@@ -858,12 +935,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       <canvas
         ref={canvasRef}
         onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUpOrCancel}
+        onPointerCancel={handlePointerUpOrCancel}
+        onLostPointerCapture={handlePointerUpOrCancel}
+        onWheel={handleWheel}
         style={{
           display: 'block',
           width: '100%',
           height: '100%',
           touchAction: 'none',
-          cursor: paused ? 'default' : 'pointer',
+          cursor: paused ? 'default' : 'grab',
         }}
       />
 
