@@ -6,6 +6,9 @@ import { TrainSwitchGame } from './TrainSwitchGame';
 import { FerryCrossingGame } from './FerryCrossingGame';
 import { BreznoQuizGame } from './BreznoQuizGame';
 import { PenaltyShootoutGame } from './PenaltyShootoutGame';
+import { SchoolBellGame } from './SchoolBellGame';
+import { SchoolCanteenGame } from './SchoolCanteenGame';
+import { KindergartenSortGame } from './KindergartenSortGame';
 import { VillageRadioModal } from './VillageRadioModal';
 
 interface MiniGameHostProps {
@@ -44,6 +47,21 @@ const META: Record<MiniGameId, { title: string; subtitle: string; icon: string }
     title: 'Penalty s trenérem Mirkem',
     subtitle: 'Hřiště TJ Jiskra Velké Březno',
     icon: '⚽',
+  },
+  schoolbell: {
+    title: 'Seřiď školní zvonek',
+    subtitle: 'ZŠ Školní 87 — školnický rozvaděč pana Karla',
+    icon: '🔔',
+  },
+  canteen: {
+    title: 'Výdej u okénka',
+    subtitle: 'ZŠ Školní 228 — školní jídelna paní kuchařky Jarky',
+    icon: '🍲',
+  },
+  kindergarten: {
+    title: 'Uklidit třídu Berušek',
+    subtitle: 'MŠ Alej sportovců 286 — pořádek s paní učitelkou Luckou',
+    icon: '🐞',
   },
   radio: {
     title: 'Hlášení obecního rozhlasu',
@@ -88,6 +106,15 @@ export const MiniGameHost: React.FC<MiniGameHostProps> = ({ miniGame, onComplete
           )}
           {miniGame === 'penalty' && (
             <PenaltyShootoutGame onWin={() => onComplete()} onCancel={onCancel} />
+          )}
+          {miniGame === 'schoolbell' && (
+            <SchoolBellGame onComplete={() => onComplete()} onCancel={onCancel} />
+          )}
+          {miniGame === 'canteen' && (
+            <SchoolCanteenGame onComplete={() => onComplete()} onCancel={onCancel} />
+          )}
+          {miniGame === 'kindergarten' && (
+            <KindergartenSortGame onComplete={() => onComplete()} onCancel={onCancel} />
           )}
           {miniGame === 'radio' && (
             <VillageRadioModal

@@ -1,7 +1,5 @@
 export type HeroId = 'matej' | 'tereza';
 
-export type ViewMode = '3d' | '2d';
-
 export type LandmarkId =
   | 'babicka'
   | 'coop'
@@ -12,7 +10,10 @@ export type LandmarkId =
   | 'tivoli'
   | 'jiskra'
   | 'ropik'
-  | 'urad';
+  | 'urad'
+  | 'skola1'
+  | 'skola2'
+  | 'skolka';
 
 export type NpcId =
   | 'babicka'
@@ -23,7 +24,10 @@ export type NpcId =
   | 'jaroslav'
   | 'mirek'
   | 'tomas'
-  | 'tajemnice';
+  | 'tajemnice'
+  | 'karel'
+  | 'jarka'
+  | 'lucka';
 
 export type QuestId =
   | 'q_babicka'
@@ -32,6 +36,9 @@ export type QuestId =
   | 'q_privoz'
   | 'q_cibich'
   | 'q_jiskra'
+  | 'q_skola1'
+  | 'q_skola2'
+  | 'q_skolka'
   | 'q_slavnost';
 
 export type MiniGameId =
@@ -41,6 +48,9 @@ export type MiniGameId =
   | 'ferry'
   | 'quiz'
   | 'penalty'
+  | 'schoolbell'
+  | 'canteen'
+  | 'kindergarten'
   | 'radio';
 
 export type CollectibleId = 'tacek' | 'zalud' | 'jizdenka';
@@ -58,6 +68,9 @@ export type InventoryItemId =
   | 'malinovka'
   | 'mic_jiskra'
   | 'sala_jiskra'
+  | 'klic_skolnik'
+  | 'buchticky'
+  | 'slunicko_razitko'
   | 'kronika'
   | 'tacek'
   | 'zalud'

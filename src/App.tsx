@@ -14,7 +14,6 @@ import type {
   TimeOfDay,
   ToastMessage,
   Vec2,
-  ViewMode,
   WorldMapData,
 } from './types/game';
 import rawMapData from './data/velkeBreznoMap.json';
@@ -32,7 +31,6 @@ import {
 } from './data/worldContent';
 import { soundEngine } from './audio/soundEngine';
 import { GameCanvas } from './components/GameCanvas';
-import { GameCanvas3D } from './components/GameCanvas3D';
 import { TitleScreen } from './components/TitleScreen';
 import { Hud } from './components/Hud';
 import { DialogueModal } from './components/DialogueModal';
@@ -41,7 +39,7 @@ import { MiniGameHost } from './components/minigames/MiniGameHost';
 import { EndingModal } from './components/EndingModal';
 
 const SAVE_KEY = 'velke-brezno-save-v1';
-const CURRENT_MAP_VERSION = 3;
+const CURRENT_MAP_VERSION = 4;
 type SavedGamePayload = GameState & { mapVersion?: number };
 const SIDE_QUESTS: QuestId[] = [
   'q_babicka',
@@ -50,16 +48,19 @@ const SIDE_QUESTS: QuestId[] = [
   'q_privoz',
   'q_cibich',
   'q_jiskra',
+  'q_skola1',
+  'q_skola2',
+  'q_skolka',
 ];
 
 const mapData = rawMapData as unknown as WorldMapData;
 
 function computeTimeOfDay(quests: GameState['quests']): TimeOfDay {
-  const done = QUEST_ORDER.filter((id) => quests[id].status === 'completed').length;
+  const done = QUEST_ORDER.filter((id) => quests[id]?.status === 'completed').length;
   if (done <= 0) return 'rano';
   if (done <= 2) return 'dopoledne';
-  if (done === 3) return 'poledne';
-  if (done <= 5) return 'odpoledne';
+  if (done <= 4) return 'poledne';
+  if (done <= 7) return 'odpoledne';
   return 'zlata';
 }
 
@@ -70,6 +71,17 @@ function loadSavedGame(): GameState | null {
     const parsed = JSON.parse(raw) as SavedGamePayload;
     if (!parsed || !parsed.heroId || !parsed.quests || !parsed.playerPos) return null;
 
+    const mergedQuests: GameState['quests'] = { ...parsed.quests };
+    for (const qId of QUEST_ORDER) {
+      if (!mergedQuests[qId]) {
+        mergedQuests[qId] = {
+          status: qId === 'q_slavnost' ? 'locked' : 'available',
+          stage: 0,
+          miniGameWon: false,
+        };
+      }
+    }
+
     const outOfBounds =
       parsed.playerPos.x < 0 ||
       parsed.playerPos.y < 0 ||
@@ -79,12 +91,16 @@ function loadSavedGame(): GameState | null {
     if (parsed.mapVersion !== CURRENT_MAP_VERSION || outOfBounds) {
       return {
         ...parsed,
+        quests: mergedQuests,
         playerPos: { ...mapData.anchors.babicka.interactPos },
         playerDir: { x: 0, y: 1 },
       };
     }
 
-    return parsed;
+    return {
+      ...parsed,
+      quests: mergedQuests,
+    };
   } catch {
     return null;
   }
@@ -103,6 +119,9 @@ function pickNextActiveQuest(quests: GameState['quests']): QuestId | null {
     'q_privoz',
     'q_cibich',
     'q_jiskra',
+    'q_skola1',
+    'q_skola2',
+    'q_skolka',
   ];
   for (const id of priorityOrder) {
     if (quests[id].status === 'ready') return id;
@@ -131,7 +150,6 @@ export default function App() {
   } | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [muted, setMuted] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>('3d');
   const [teleportTarget, setTeleportTarget] = useState<{ pos: Vec2; nonce: number } | null>(
     null,
   );
@@ -217,21 +235,6 @@ export default function App() {
       nonce: teleportNonceRef.current,
     });
     pushToast('Vítejte zpátky!', 'Pokračujete přesně tam, kde jste skončili.', '📖', 'info');
-  }, [pushToast]);
-
-  const handleToggleViewMode = useCallback(() => {
-    soundEngine.unlock();
-    soundEngine.playClick();
-    setViewMode((prev) => {
-      const next: ViewMode = prev === '3d' ? '2d' : '3d';
-      pushToast(
-        next === '3d' ? 'Pohled přepnut do 3D' : 'Pohled přepnut do 2D mapy',
-        next === '3d' ? 'Q/R nebo pravé tlačítko otáčí kameru.' : 'Klasická kreslená mapa shora.',
-        next === '3d' ? '🧊' : '🗺️',
-        'info',
-      );
-      return next;
-    });
   }, [pushToast]);
 
   const handleToggleMute = useCallback(() => {
@@ -412,10 +415,10 @@ export default function App() {
       const nextBikeUnlocked = prev.bikeUnlocked || questId === 'q_babicka';
       const nextOnBike = questId === 'q_babicka' ? true : prev.onBike;
 
-      // Unlock q_slavnost when >= 5 of the first 6 quests are completed
-      const sideDone = SIDE_QUESTS.filter((id) => nextQuests[id].status === 'completed').length;
+      // Unlock q_slavnost when >= 6 of the 9 side quests are completed
+      const sideDone = SIDE_QUESTS.filter((id) => nextQuests[id]?.status === 'completed').length;
       let slavnostJustUnlocked = false;
-      if (sideDone >= 5 && nextQuests.q_slavnost.status === 'locked') {
+      if (sideDone >= 6 && nextQuests.q_slavnost.status === 'locked') {
         nextQuests.q_slavnost = { ...nextQuests.q_slavnost, status: 'available' };
         slavnostJustUnlocked = true;
       }
@@ -443,7 +446,7 @@ export default function App() {
         window.setTimeout(() => {
           pushToast(
             'Finále odemčeno: Obecní rozhlas!',
-            'Zajeďte na Obecní úřad (Děčínská 211) za paní tajemnicí.',
+            'Splnili jste 6 úkolů — zajeďte na Obecní úřad (Děčínská 211) za paní tajemnicí.',
             '🎙️',
             'quest',
           );
@@ -651,6 +654,48 @@ export default function App() {
             '🎙️',
             'quest',
           );
+        } else if (miniGame === 'schoolbell') {
+          nextQuests.q_skola1 = {
+            ...nextQuests.q_skola1,
+            miniGameWon: true,
+            status: 'ready',
+            stage: Math.max(nextQuests.q_skola1.stage, 2),
+          };
+          nextActive = 'q_skola1';
+          pushToast(
+            'Školní zvonek seřízen!',
+            'Vraťte se za panem školníkem Karlem na ZŠ Školní 87.',
+            '🔔',
+            'quest',
+          );
+        } else if (miniGame === 'canteen') {
+          nextQuests.q_skola2 = {
+            ...nextQuests.q_skola2,
+            miniGameWon: true,
+            status: 'ready',
+            stage: Math.max(nextQuests.q_skola2.stage, 2),
+          };
+          nextActive = 'q_skola2';
+          pushToast(
+            'Všichni žáci obslouženi!',
+            'Vraťte se za paní kuchařkou Jarkou na ZŠ Školní 228.',
+            '🍲',
+            'quest',
+          );
+        } else if (miniGame === 'kindergarten') {
+          nextQuests.q_skolka = {
+            ...nextQuests.q_skolka,
+            miniGameWon: true,
+            status: 'ready',
+            stage: Math.max(nextQuests.q_skolka.stage, 2),
+          };
+          nextActive = 'q_skolka';
+          pushToast(
+            'Třída Berušek uklizena!',
+            'Vraťte se za paní učitelkou Luckou do MŠ Alej sportovců 286.',
+            '🐞',
+            'quest',
+          );
         } else {
           nextQuests[questId] = {
             ...nextQuests[questId],
@@ -710,18 +755,15 @@ export default function App() {
         e.preventDefault();
         soundEngine.playClick();
         setJournalTab((prev) => (prev === 'quests' ? null : 'quests'));
-      } else if (e.key === 'v' || e.key === 'V') {
-        e.preventDefault();
-        handleToggleViewMode();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [gameState.phase, activeMiniGame, dialogue, journalTab, handleToggleViewMode]);
+  }, [gameState.phase, activeMiniGame, dialogue, journalTab]);
 
   if (gameState.phase === 'title') {
     const savedDone = savedSnapshot
-      ? QUEST_ORDER.filter((q) => savedSnapshot.quests[q].status === 'completed').length
+      ? QUEST_ORDER.filter((q) => savedSnapshot.quests[q]?.status === 'completed').length
       : 0;
     return (
       <TitleScreen
@@ -729,7 +771,7 @@ export default function App() {
         onSelectHero={setSelectedHero}
         onStartNew={startNewDay}
         hasSave={Boolean(savedSnapshot)}
-        savedSummary={savedSnapshot ? `${savedDone}/7 úkolů` : undefined}
+        savedSummary={savedSnapshot ? `${savedDone}/${QUEST_ORDER.length} úkolů` : undefined}
         onContinue={continueSaved}
       />
     );
@@ -740,37 +782,20 @@ export default function App() {
   return (
     <div className="game-root">
       <div className="game-canvas-layer">
-        {viewMode === '3d' ? (
-          <GameCanvas3D
-            mapData={mapData}
-            gameState={gameState}
-            onPlayerMove={handlePlayerMove}
-            onInteractNpc={handleInteractNpc}
-            onCollectItem={handleCollectItem}
-            onDiscoverLandmark={handleDiscoverLandmark}
-            onRingBell={handleRingBell}
-            onToggleBike={handleToggleBike}
-            paused={isPaused}
-            teleportTarget={teleportTarget}
-            bellTriggerNonce={bellTriggerNonce}
-            bubbleEvent={bubbleEvent}
-          />
-        ) : (
-          <GameCanvas
-            mapData={mapData}
-            gameState={gameState}
-            onPlayerMove={handlePlayerMove}
-            onInteractNpc={handleInteractNpc}
-            onCollectItem={handleCollectItem}
-            onDiscoverLandmark={handleDiscoverLandmark}
-            onRingBell={handleRingBell}
-            onToggleBike={handleToggleBike}
-            paused={isPaused}
-            teleportTarget={teleportTarget}
-            bellTriggerNonce={bellTriggerNonce}
-            bubbleEvent={bubbleEvent}
-          />
-        )}
+        <GameCanvas
+          mapData={mapData}
+          gameState={gameState}
+          onPlayerMove={handlePlayerMove}
+          onInteractNpc={handleInteractNpc}
+          onCollectItem={handleCollectItem}
+          onDiscoverLandmark={handleDiscoverLandmark}
+          onRingBell={handleRingBell}
+          onToggleBike={handleToggleBike}
+          paused={isPaused}
+          teleportTarget={teleportTarget}
+          bellTriggerNonce={bellTriggerNonce}
+          bubbleEvent={bubbleEvent}
+        />
       </div>
 
       <Hud
@@ -778,8 +803,6 @@ export default function App() {
         gameState={gameState}
         muted={muted}
         toasts={toasts}
-        viewMode={viewMode}
-        onToggleViewMode={handleToggleViewMode}
         onToggleMute={handleToggleMute}
         onOpenMap={() => setJournalTab('map')}
         onOpenJournal={() => setJournalTab('quests')}

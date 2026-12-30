@@ -187,6 +187,9 @@ export function getNpcPositions(mapData: WorldMapData): Record<NpcId, Vec2> {
     mirek: { x: a.jiskra.interactPos.x, y: a.jiskra.interactPos.y - 2 },
     tomas: { x: a.ropik.interactPos.x + 4, y: a.ropik.interactPos.y + 4 },
     tajemnice: { x: a.urad.interactPos.x, y: a.urad.interactPos.y + 2 },
+    karel: { x: a.skola1.interactPos.x, y: a.skola1.interactPos.y + 2 },
+    jarka: { x: a.skola2.interactPos.x, y: a.skola2.interactPos.y + 2 },
+    lucka: { x: a.skolka.interactPos.x, y: a.skolka.interactPos.y + 2 },
   };
 }
 
@@ -1134,6 +1137,45 @@ export function drawNpc(
     // Jiskra tracksuit stripe
     ctx.fillStyle = '#f8f6f0';
     ctx.fillRect(-2, -20 + bob, 4, 15);
+  } else if (npc.id === 'karel') {
+    // Blue caretaker overalls bib, straps & brass buttons
+    ctx.fillStyle = '#1e40af';
+    roundRect(ctx, -7, -14 + bob, 14, 10, 2);
+    ctx.fill();
+    ctx.fillRect(-6, -20 + bob, 3, 7);
+    ctx.fillRect(3, -20 + bob, 3, 7);
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(-4.5, -14 + bob, 1.1, 0, Math.PI * 2);
+    ctx.arc(4.5, -14 + bob, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+    // Pocket tool handle peek
+    ctx.fillStyle = '#e5e7eb';
+    ctx.fillRect(1, -11 + bob, 2.2, 4);
+  } else if (npc.id === 'jarka') {
+    // Crisp white kitchen apron & warm collar trim
+    ctx.fillStyle = '#ffffff';
+    roundRect(ctx, -7.5, -15 + bob, 15, 11, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-7.5, -15 + bob, 15, 11);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(-5, -19 + bob, 10, 2);
+  } else if (npc.id === 'lucka') {
+    // Cheerful coral/red teacher cardigan over cream blouse
+    ctx.fillStyle = '#fff7ed';
+    ctx.beginPath();
+    ctx.moveTo(-4, -20 + bob);
+    ctx.lineTo(0, -10 + bob);
+    ctx.lineTo(4, -20 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(0, -13 + bob, 1.2, 0, Math.PI * 2);
+    ctx.arc(0, -8.5 + bob, 1.2, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // Head
@@ -1150,20 +1192,62 @@ export function drawNpc(
   ctx.beginPath();
   ctx.arc(0, -30.5 + bob, 8.2, Math.PI, Math.PI * 2);
   ctx.fill();
-
-  // Hat (station master Franta, ferryman Pepa, scout Tomáš, etc.)
-  if (npc.hatColor) {
-    ctx.fillStyle = npc.hatColor;
-    roundRect(ctx, -9.5, -36.5 + bob, 19, 5.5, 2.5);
+  if (npc.id === 'lucka') {
+    // Cheerful teacher side ponytail & matching coral hair ribbon bow!
+    ctx.fillStyle = npc.hairColor;
+    ctx.beginPath();
+    ctx.ellipse(-8.5, -26 + bob, 3.4, 5.2, 0.3, 0, Math.PI * 2);
     ctx.fill();
-    if (npc.id === 'franta') {
-      // Iconic red ČD/ČSD stationmaster cap band
-      ctx.fillStyle = '#c8342d';
-      ctx.fillRect(-8, -32.5 + bob, 16, 2);
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath();
+    ctx.moveTo(-6, -34 + bob);
+    ctx.lineTo(-10, -37 + bob);
+    ctx.lineTo(-10, -31 + bob);
+    ctx.closePath();
+    ctx.moveTo(-6, -34 + bob);
+    ctx.lineTo(-2, -37 + bob);
+    ctx.lineTo(-2, -31 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(-6, -34 + bob, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Hat (station master Franta, ferryman Pepa, caretaker Karel, chef Jarka, scout Tomáš, etc.)
+  if (npc.hatColor) {
+    if (npc.id === 'jarka') {
+      // Tall puffy white chef hat (toque)
+      ctx.fillStyle = '#ffffff';
+      roundRect(ctx, -7.5, -39.5 + bob, 15, 7, 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(-4.2, -40 + bob, 4.4, 0, Math.PI * 2);
+      ctx.arc(0, -42 + bob, 4.8, 0, Math.PI * 2);
+      ctx.arc(4.2, -40 + bob, 4.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-7.5, -39.5 + bob, 15, 7);
+    } else {
+      ctx.fillStyle = npc.hatColor;
+      roundRect(ctx, -9.5, -36.5 + bob, 19, 5.5, 2.5);
+      ctx.fill();
+      if (npc.id === 'franta') {
+        // Iconic red ČD/ČSD stationmaster cap band
+        ctx.fillStyle = '#c8342d';
+        ctx.fillRect(-8, -32.5 + bob, 16, 2);
+      } else if (npc.id === 'karel') {
+        // Navy caretaker visor cap brim
+        ctx.fillStyle = '#0f172a';
+        roundRect(ctx, -1, -33 + bob, 11, 2.8, 1.4);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(30, 28, 24, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-8, -36.5 + bob, 16, 5);
     }
-    ctx.strokeStyle = 'rgba(30, 28, 24, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(-8, -36.5 + bob, 16, 5);
   }
 
   // Eyes & warm smile

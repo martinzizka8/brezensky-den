@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import type { GameState, LandmarkId, ToastMessage, ViewMode, WorldMapData } from '../types/game';
+import type { GameState, LandmarkId, ToastMessage, WorldMapData } from '../types/game';
 import { HEROES, ITEMS, LANDMARKS, QUESTS, QUEST_ORDER, TIME_LABELS } from '../data/worldContent';
 import { CharacterAvatar } from './CharacterAvatar';
 
@@ -8,8 +8,6 @@ interface HudProps {
   gameState: GameState;
   muted: boolean;
   toasts: ToastMessage[];
-  viewMode?: ViewMode;
-  onToggleViewMode?: () => void;
   onToggleMute: () => void;
   onOpenMap: () => void;
   onOpenJournal: () => void;
@@ -54,6 +52,9 @@ function getQuestTargetLandmark(gameState: GameState): LandmarkId | null {
     if (!gameState.inventory.includes('mic_jiskra')) return 'ropik';
     return 'jiskra';
   }
+  if (qDef.id === 'q_skola1') return 'skola1';
+  if (qDef.id === 'q_skola2') return 'skola2';
+  if (qDef.id === 'q_skolka') return 'skolka';
   if (qDef.id === 'q_slavnost') {
     if (qState.stage < 2 && !gameState.radioVariant) return 'urad';
     return 'zamek';
@@ -66,8 +67,6 @@ export const Hud: React.FC<HudProps> = ({
   gameState,
   muted,
   toasts,
-  viewMode = '3d',
-  onToggleViewMode,
   onToggleMute,
   onOpenMap,
   onOpenJournal,
@@ -281,18 +280,6 @@ export const Hud: React.FC<HudProps> = ({
         </button>
 
         <div className="hud-top-buttons">
-          {onToggleViewMode && (
-            <button
-              type="button"
-              className={`btn-paper hud-btn-icon hud-view-toggle ${viewMode === '3d' ? 'is-3d' : ''}`}
-              onClick={onToggleViewMode}
-              title="Přepnout pohled 3D / 2D (V)"
-              aria-label={`Přepnout pohled, aktuálně ${viewMode === '3d' ? '3D' : '2D'}`}
-            >
-              <span>{viewMode === '3d' ? '🧊' : '🗺️'}</span>
-              <span>{viewMode === '3d' ? '3D (V)' : '2D (V)'}</span>
-            </button>
-          )}
           <button type="button" className="btn-paper hud-btn-icon" onClick={onOpenMap}>
             <span>🗺️</span>
             <span>Mapa (M)</span>
@@ -370,13 +357,6 @@ export const Hud: React.FC<HudProps> = ({
           )}
         </div>
       </div>
-
-      {/* Subtle 3D camera controls hint */}
-      {viewMode === '3d' && (
-        <div className="cam-hint-pill" aria-hidden="true">
-          Q/R nebo pravé tlač. = otočit kameru · kolečko = zoom
-        </div>
-      )}
     </div>
   );
 };

@@ -587,35 +587,6 @@ button:focus-visible {
   font-size: 12px;
 }
 
-.hud-view-toggle.is-3d {
-  background: linear-gradient(180deg, var(--enamel-light) 0%, var(--enamel) 100%);
-  color: #fffdf7;
-  border-color: rgba(255, 253, 247, 0.8);
-  box-shadow: 0 5px 14px rgba(31, 78, 121, 0.28);
-}
-
-.hud-view-toggle.is-3d:hover:not(:disabled) {
-  background: linear-gradient(180deg, #3279c4 0%, var(--enamel) 100%);
-  color: #fffdf7;
-}
-
-.cam-hint-pill {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  pointer-events: none;
-  background: rgba(253, 248, 238, 0.82);
-  backdrop-filter: blur(5px);
-  border: 1px solid rgba(36, 28, 21, 0.14);
-  border-radius: 999px;
-  padding: 5px 11px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ink-soft);
-  box-shadow: 0 4px 12px rgba(36, 28, 21, 0.1);
-  letter-spacing: 0.01em;
-}
-
 .hud-bottom-center {
   position: absolute;
   bottom: 14px;
@@ -1493,6 +1464,512 @@ button:focus-visible {
   box-shadow: 0 0 0 3px rgba(31, 78, 121, 0.15);
 }
 
+/* Shared warm feedback banner for minigames */
+.mg-feedback-box {
+  padding: 11px 14px;
+  border-radius: 13px;
+  background: var(--paper-warm);
+  border: 1.5px solid rgba(36, 28, 21, 0.12);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.mg-feedback-box.status-success {
+  background: var(--meadow-soft);
+  border-color: rgba(45, 106, 79, 0.35);
+  color: #164430;
+}
+
+.mg-feedback-box.status-error {
+  background: var(--brick-soft);
+  border-color: rgba(181, 69, 46, 0.34);
+  color: #7c2614;
+}
+
+/* School bell retro brass & cream control board */
+.bell-board {
+  position: relative;
+  background: linear-gradient(180deg, #faf1dc 0%, #efe0be 100%);
+  border: 3px solid #9a6c20;
+  border-radius: 20px;
+  padding: 18px 20px 18px;
+  box-shadow: inset 0 2px 0 rgba(255, 253, 244, 0.9), 0 10px 24px rgba(84, 54, 12, 0.16);
+}
+
+.bell-screw {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f5dfa4, #9c6f21);
+  border: 1px solid #6e4a0f;
+}
+.bell-screw.screw-tl { top: 9px; left: 9px; }
+.bell-screw.screw-tr { top: 9px; right: 9px; }
+.bell-screw.screw-bl { bottom: 9px; left: 9px; }
+.bell-screw.screw-br { bottom: 9px; right: 9px; }
+
+.bell-board-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 2px solid rgba(154, 108, 32, 0.25);
+}
+
+.bell-svg-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: #fff8e6;
+  border: 2px solid #c58f2b;
+  transform-origin: 50% 18%;
+  box-shadow: inset 0 2px 6px rgba(154, 108, 32, 0.18);
+  flex-shrink: 0;
+}
+
+.bell-svg-wrap.is-ringing {
+  animation: bellShake 0.65s ease-in-out;
+}
+
+@keyframes bellShake {
+  0%, 100% { transform: rotate(0deg); }
+  12% { transform: rotate(-16deg); }
+  26% { transform: rotate(16deg); }
+  40% { transform: rotate(-12deg); }
+  56% { transform: rotate(11deg); }
+  72% { transform: rotate(-6deg); }
+  86% { transform: rotate(5deg); }
+}
+
+.bell-plaque-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #4f3107;
+}
+
+.bell-plaque-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7c581e;
+}
+
+.bell-controls-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bell-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: rgba(255, 253, 245, 0.72);
+  border: 1.5px solid rgba(154, 108, 32, 0.28);
+  border-radius: 13px;
+  padding: 9px 12px;
+}
+
+.bell-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #422b09;
+  min-width: 155px;
+}
+
+.bell-status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.bell-status-dot.ok {
+  background: var(--meadow);
+  box-shadow: 0 0 0 2px rgba(45, 106, 79, 0.22);
+}
+.bell-status-dot.bad {
+  background: var(--brick);
+  box-shadow: 0 0 0 2px rgba(181, 69, 46, 0.22);
+}
+
+.bell-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bell-option {
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(112, 75, 17, 0.3);
+  background: #fffdf8;
+  color: #4f3107;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.1s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.bell-option:hover:not(:disabled) {
+  background: #fdf0cf;
+  transform: translateY(-1px);
+}
+
+.bell-option.selected {
+  background: linear-gradient(180deg, #d89b2f 0%, #ad7212 100%);
+  border-color: #7c4f0a;
+  color: #fffdf7;
+  box-shadow: 0 3px 0 #7c4f0a;
+}
+
+.bell-option.weekend-on.selected {
+  background: linear-gradient(180deg, #d15b42 0%, #a53c27 100%);
+  border-color: #752717;
+  box-shadow: 0 3px 0 #752717;
+}
+
+.bell-option.weekend-off.selected {
+  background: linear-gradient(180deg, var(--meadow-light) 0%, var(--meadow) 100%);
+  border-color: #1c4734;
+  box-shadow: 0 3px 0 #1c4734;
+}
+
+.bell-test-btn {
+  padding-left: 20px;
+  padding-right: 22px;
+}
+
+/* School canteen serving window */
+.canteen-pupil-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fffdf8 0%, #fef3dc 100%);
+  border: 2px solid rgba(217, 119, 6, 0.34);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.canteen-pupil-card.is-happy {
+  background: linear-gradient(135deg, #f0f9f4 0%, #d8f3e3 100%);
+  border-color: var(--meadow);
+}
+
+.canteen-pupil-avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #fffdf7;
+  border: 2px solid rgba(36, 28, 21, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  flex-shrink: 0;
+}
+
+.canteen-order-pills {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.canteen-order-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fffdf7;
+  border: 1.5px solid rgba(36, 28, 21, 0.16);
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.canteen-order-plus {
+  font-weight: 900;
+  color: var(--apricot);
+}
+
+.canteen-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.canteen-col-title {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-soft);
+  margin-bottom: 6px;
+}
+
+.canteen-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.canteen-dish-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 13px;
+  border-radius: 13px;
+  border: 1.5px solid rgba(36, 28, 21, 0.15);
+  background: #fffdf8;
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: transform 0.1s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.canteen-dish-btn:hover:not(:disabled) {
+  background: var(--paper-warm);
+  transform: translateX(2px);
+}
+
+.canteen-dish-btn.selected {
+  background: var(--enamel);
+  border-color: var(--enamel-dark);
+  color: #fffdf7;
+  box-shadow: 0 3px 10px rgba(31, 78, 121, 0.24);
+}
+
+.canteen-dish-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.canteen-tray {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #dce8ee;
+  border: 2px solid #9ab3c2;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.canteen-tray-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--enamel);
+}
+
+.canteen-tray-slot {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 253, 247, 0.7);
+  border: 1.5px dashed rgba(31, 78, 121, 0.35);
+}
+
+.canteen-tray-slot.filled {
+  background: #fffdf7;
+  border-style: solid;
+  border-color: var(--enamel);
+  color: var(--ink);
+}
+
+/* Kindergarten Berušky sorting game */
+.kg-spotlight {
+  background: linear-gradient(180deg, #fffdf8 0%, #fef4e0 100%);
+  border: 2px solid rgba(217, 119, 6, 0.3);
+  border-radius: 18px;
+  padding: 14px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.kg-spotlight.is-done {
+  background: var(--meadow-soft);
+  border-color: var(--meadow);
+}
+
+.kg-spotlight-badge {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--apricot);
+}
+
+.kg-spotlight-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.kg-spotlight-icon {
+  font-size: 38px;
+  line-height: 1;
+}
+
+.kg-spotlight-label {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.kg-chip-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.kg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(36, 28, 21, 0.14);
+  background: #fffdf7;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.kg-chip.active {
+  border-color: var(--apricot);
+  background: var(--apricot-soft);
+  color: #8a4b00;
+}
+
+.kg-boxes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kg-box {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  text-align: left;
+  padding: 12px;
+  border-radius: 16px;
+  border: 2.5px solid transparent;
+  min-height: 122px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.kg-box:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-soft);
+}
+
+.kg-box.box-art {
+  background: #fdf0ec;
+  border-color: #d96b52;
+}
+
+.kg-box.box-toys {
+  background: #eef6e9;
+  border-color: #4f9458;
+}
+
+.kg-box.box-cloak {
+  background: #eaf2fa;
+  border-color: #3d7cb8;
+}
+
+.kg-box.is-shake {
+  animation: gentleShake 0.36s ease;
+}
+
+@keyframes gentleShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  45% { transform: translateX(6px); }
+  70% { transform: translateX(-4px); }
+  88% { transform: translateX(3px); }
+}
+
+.kg-box-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kg-box-icon {
+  font-size: 20px;
+}
+
+.kg-box-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+  flex: 1;
+}
+
+.kg-box-count {
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.8);
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: var(--ink-soft);
+}
+
+.kg-box-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-content: flex-start;
+}
+
+.kg-box-empty {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.kg-placed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #fffdf8;
+  border: 1px solid rgba(36, 28, 21, 0.14);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
 /* Ending */
 .ending-stats {
   display: grid;
@@ -1547,8 +2024,9 @@ button:focus-visible {
     width: 104px;
     height: 104px;
   }
-  .cam-hint-pill {
-    display: none;
+  .canteen-columns,
+  .kg-boxes {
+    grid-template-columns: 1fr;
   }
   .toast-stack {
     max-width: calc(100vw - 24px);

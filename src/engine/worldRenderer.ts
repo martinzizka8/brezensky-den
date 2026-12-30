@@ -340,7 +340,7 @@ export class WorldRenderer {
     // 7. OSM Buildings (skip footprints directly under bespoke landmarks)
     this.drawOsmBuildings(ctx, mapData, shDx, shDy);
 
-    // 8. 10 Bespoke Detailed Landmark Structures (+ real tennis courts beside Tivoli/Jiskra)
+    // 8. 13 Bespoke Detailed Landmark Structures (+ real tennis courts beside Tivoli/Jiskra)
     this.drawAllLandmarks(ctx, mapData, shDx, shDy);
   }
 
@@ -827,6 +827,9 @@ export class WorldRenderer {
     this.drawNadrazi(ctx, mapData, shDx, shDy);
     this.drawTivoli(ctx, mapData, shDx, shDy);
     this.drawBabicka(ctx, mapData, shDx, shDy);
+    this.drawSkola1(ctx, mapData, shDx, shDy);
+    this.drawSkola2(ctx, mapData, shDx, shDy);
+    this.drawSkolka(ctx, mapData, shDx, shDy);
     this.drawJiskra(ctx, mapData);
     this.drawTennisCourts(ctx, mapData);
     this.drawRopik(ctx, mapData, shDx, shDy);
@@ -1548,6 +1551,410 @@ export class WorldRenderer {
     ctx.restore();
   }
 
+  private drawSkola1(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const fp = mapData.anchors.skola1.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Neat school courtyard & front stone walkway
+    ctx.fillStyle = '#ddd3bc';
+    roundRect(ctx, fp.x - 14, fp.y - 8, fp.w + 28, fp.h + 32, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#b4a585';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Front granite steps leading to main portal
+    ctx.fillStyle = '#bfb8a8';
+    ctx.fillRect(cx - 18, fp.y + fp.h - 2, 36, 12);
+    ctx.strokeStyle = '#8b8372';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(cx - 18, fp.y + fp.h - 2, 36, 12);
+    ctx.beginPath();
+    ctx.moveTo(cx - 18, fp.y + fp.h + 4);
+    ctx.lineTo(cx + 18, fp.y + fp.h + 4);
+    ctx.stroke();
+
+    // Cast shadow
+    ctx.fillStyle = 'rgba(48, 52, 34, 0.28)';
+    roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w, fp.h - 4, 4);
+    ctx.fill();
+
+    // Stately warm-ochre school facade
+    ctx.fillStyle = '#ecc57a';
+    roundRect(ctx, fp.x, fp.y + 18, fp.w, fp.h - 20, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#9c7432';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Subtle cream ground-floor rustication band
+    ctx.fillStyle = '#f5e1b0';
+    ctx.fillRect(fp.x + 2, fp.y + fp.h - 20, fp.w - 4, 18);
+    ctx.strokeStyle = '#b9934c';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(fp.x + 2, fp.y + fp.h - 20);
+    ctx.lineTo(fp.x + fp.w - 2, fp.y + fp.h - 20);
+    ctx.stroke();
+
+    // Tidy rows of arched/tall classroom windows
+    const winXs = [
+      fp.x + 12,
+      fp.x + 28,
+      fp.x + fp.w - 36,
+      fp.x + fp.w - 20,
+    ];
+    for (const wx of winXs) {
+      // Upper floor classroom window
+      ctx.fillStyle = '#536f82';
+      ctx.fillRect(wx, fp.y + 24, 9, 13);
+      ctx.strokeStyle = '#f8f3e4';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(wx, fp.y + 24, 9, 13);
+      ctx.beginPath();
+      ctx.moveTo(wx + 4.5, fp.y + 24);
+      ctx.lineTo(wx + 4.5, fp.y + 37);
+      ctx.stroke();
+
+      // Lower floor classroom window
+      ctx.fillStyle = '#4a6476';
+      ctx.fillRect(wx, fp.y + fp.h - 17, 9, 11);
+      ctx.strokeStyle = '#f8f3e4';
+      ctx.strokeRect(wx, fp.y + fp.h - 17, 9, 11);
+    }
+
+    // Arched oak entrance door
+    ctx.fillStyle = '#704728';
+    roundRect(ctx, cx - 10, fp.y + fp.h - 20, 20, 19, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#472a15';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Little brass plaque beside entrance
+    ctx.fillStyle = '#e5b94c';
+    ctx.fillRect(cx + 13, fp.y + fp.h - 16, 7, 5);
+
+    // Pitched terracotta roof
+    ctx.fillStyle = '#ba5335';
+    roundRect(ctx, fp.x - 4, fp.y + 2, fp.w + 8, fp.h - 32, 3);
+    ctx.fill();
+    ctx.fillStyle = '#cf6846';
+    ctx.fillRect(fp.x - 2, fp.y + 4, fp.w + 4, (fp.h - 32) * 0.45);
+    ctx.strokeStyle = '#752d1a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(fp.x - 4, fp.y + 2, fp.w + 8, fp.h - 32);
+
+    // Central classic school gable
+    ctx.fillStyle = '#f2d38c';
+    ctx.beginPath();
+    ctx.moveTo(cx - 24, fp.y + 34);
+    ctx.lineTo(cx, fp.y + 8);
+    ctx.lineTo(cx + 24, fp.y + 34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#8b6426';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Iconic round clock dial in the gable!
+    ctx.fillStyle = '#fffdf5';
+    ctx.beginPath();
+    ctx.arc(cx, fp.y + 25, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#4c3818';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // Clock hands (8:00 AM school bell time!)
+    ctx.strokeStyle = '#2d2418';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(cx, fp.y + 25);
+    ctx.lineTo(cx, fp.y + 19.5);
+    ctx.moveTo(cx, fp.y + 25);
+    ctx.lineTo(cx - 4, fp.y + 27);
+    ctx.stroke();
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 12, 'ZŠ ŠKOLNÍ 87', '#9c621c');
+    ctx.restore();
+  }
+
+  private drawSkola2(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const fp = mapData.anchors.skola2.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Cozy courtyard patio & grass strip for after-school club
+    ctx.fillStyle = '#d9cfb8';
+    roundRect(ctx, fp.x - 14, fp.y - 6, fp.w + 54, fp.h + 28, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#b1a388';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Soft green turf patch beside building for climbing frame
+    ctx.fillStyle = '#92be6c';
+    roundRect(ctx, fp.x + fp.w + 2, fp.y + 4, 34, fp.h + 4, 6);
+    ctx.fill();
+
+    // Tiny wooden climbing frame beside canteen / družina
+    const cfX = fp.x + fp.w + 19;
+    const cfY = fp.y + 28;
+    ctx.strokeStyle = '#8b5a2b';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(cfX - 11, cfY - 12);
+    ctx.lineTo(cfX + 11, cfY - 12);
+    ctx.moveTo(cfX - 11, cfY + 12);
+    ctx.lineTo(cfX + 11, cfY + 12);
+    ctx.moveTo(cfX - 8, cfY - 14);
+    ctx.lineTo(cfX - 8, cfY + 14);
+    ctx.moveTo(cfX + 8, cfY - 14);
+    ctx.lineTo(cfX + 8, cfY + 14);
+    ctx.stroke();
+    // Colorful rung accents
+    ctx.strokeStyle = '#d9534f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cfX - 8, cfY);
+    ctx.lineTo(cfX + 8, cfY);
+    ctx.stroke();
+    ctx.strokeStyle = '#f0ad4e';
+    ctx.beginPath();
+    ctx.moveTo(cfX - 8, cfY - 6);
+    ctx.lineTo(cfX + 8, cfY - 6);
+    ctx.moveTo(cfX - 8, cfY + 6);
+    ctx.lineTo(cfX + 8, cfY + 6);
+    ctx.stroke();
+
+    // Building shadow
+    ctx.fillStyle = 'rgba(48, 52, 34, 0.25)';
+    roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w, fp.h - 4, 4);
+    ctx.fill();
+
+    // Cream upper walls
+    ctx.fillStyle = '#f5ecd6';
+    roundRect(ctx, fp.x, fp.y + 18, fp.w, fp.h - 18, 4);
+    ctx.fill();
+    // Warm red-brick lower plinth / wainscot
+    ctx.fillStyle = '#a84d38';
+    ctx.fillRect(fp.x + 1, fp.y + fp.h - 16, fp.w - 2, 16);
+    ctx.strokeStyle = '#753122';
+    ctx.lineWidth = 1.8;
+    roundRect(ctx, fp.x, fp.y + 18, fp.w, fp.h - 18, 4);
+    ctx.stroke();
+
+    // Terracotta-brown pitched roof
+    ctx.fillStyle = '#9f4f38';
+    roundRect(ctx, fp.x - 4, fp.y + 2, fp.w + 8, fp.h - 32, 3);
+    ctx.fill();
+    ctx.fillStyle = '#b96449';
+    ctx.fillRect(fp.x - 2, fp.y + 4, fp.w + 4, (fp.h - 32) * 0.45);
+    ctx.strokeStyle = '#662b1c';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(fp.x - 4, fp.y + 2, fp.w + 8, fp.h - 32);
+
+    // Serving window ("výdejní okénko") & cozy cream-and-terracotta striped awning!
+    ctx.fillStyle = '#fef6e0';
+    ctx.fillRect(cx - 26, fp.y + fp.h - 22, 52, 11);
+    ctx.strokeStyle = '#6c3824';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(cx - 26, fp.y + fp.h - 22, 52, 11);
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#c84b31' : '#faf5e8';
+      ctx.fillRect(cx - 28 + i * 9.33, fp.y + fp.h - 30, 9.33, 9);
+    }
+    ctx.strokeStyle = 'rgba(72, 32, 20, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - 28, fp.y + fp.h - 30, 56, 9);
+
+    // Side dining-hall windows
+    ctx.fillStyle = '#58788a';
+    ctx.fillRect(fp.x + 12, fp.y + fp.h - 24, 11, 12);
+    ctx.fillRect(fp.x + fp.w - 23, fp.y + fp.h - 24, 11, 12);
+    ctx.strokeStyle = '#f8f2e2';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(fp.x + 12, fp.y + fp.h - 24, 11, 12);
+    ctx.strokeRect(fp.x + fp.w - 23, fp.y + fp.h - 24, 11, 12);
+
+    // Entrance door
+    ctx.fillStyle = '#6e4526';
+    roundRect(ctx, cx - 8, fp.y + fp.h - 11, 16, 11, 2);
+    ctx.fill();
+
+    this.drawBuildingBadge(ctx, cx + 6, fp.y - 11, 'ZŠ JÍDELNA 228', '#9f4f32');
+    ctx.restore();
+  }
+
+  private drawSkolka(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const fp = mapData.anchors.skolka.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Cheerful sunny kindergarten lawn yard
+    ctx.fillStyle = '#9fd072';
+    roundRect(ctx, fp.x - 18, fp.y - 10, fp.w + 54, fp.h + 44, 12);
+    ctx.fill();
+
+    // Colorful rainbow-picket fence around yard!
+    const fenceColors = ['#e11d48', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7'];
+    const fx0 = fp.x - 16;
+    const fy0 = fp.y - 8;
+    const fx1 = fp.x + fp.w + 34;
+    const fy1 = fp.y + fp.h + 32;
+    ctx.strokeStyle = '#fff9ec';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+    let picketIdx = 0;
+    for (let x = fx0; x <= fx1; x += 9) {
+      ctx.fillStyle = fenceColors[picketIdx % fenceColors.length];
+      ctx.fillRect(x - 2, fy0 - 3, 4, 7);
+      // Leave open gate on south side near center
+      if (x < cx - 14 || x > cx + 14) {
+        ctx.fillStyle = fenceColors[(picketIdx + 2) % fenceColors.length];
+        ctx.fillRect(x - 2, fy1 - 3, 4, 7);
+      }
+      picketIdx++;
+    }
+    for (let y = fy0 + 9; y < fy1; y += 9) {
+      ctx.fillStyle = fenceColors[picketIdx % fenceColors.length];
+      ctx.fillRect(fx0 - 3, y - 2, 7, 4);
+      ctx.fillStyle = fenceColors[(picketIdx + 3) % fenceColors.length];
+      ctx.fillRect(fx1 - 3, y - 2, 7, 4);
+      picketIdx++;
+    }
+
+    // Little stone path to gate
+    ctx.fillStyle = '#e6dac0';
+    ctx.fillRect(cx - 10, fp.y + fp.h - 2, 20, 36);
+
+    // Tiny sandbox with colorful toys!
+    const sbX = fp.x - 8;
+    const sbY = fp.y + fp.h + 6;
+    ctx.fillStyle = '#a06a38';
+    roundRect(ctx, sbX, sbY, 34, 21, 3);
+    ctx.fill();
+    ctx.fillStyle = '#f2d88b';
+    roundRect(ctx, sbX + 3, sbY + 3, 28, 15, 2);
+    ctx.fill();
+    // Toy bucket & ball
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(sbX + 11, sbY + 10, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3b82f6';
+    ctx.beginPath();
+    ctx.arc(sbX + 22, sbY + 12, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#eab308';
+    ctx.beginPath();
+    ctx.arc(sbX + 17, sbY + 7, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Small playful blue/red slide on east side of yard!
+    const slX = fp.x + fp.w + 8;
+    const slY = fp.y + 18;
+    ctx.fillStyle = 'rgba(40, 50, 28, 0.22)';
+    roundRect(ctx, slX + 2, slY + 4, 18, 42, 4);
+    ctx.fill();
+    // Red ladder platform
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(slX + 2, slY, 16, 12);
+    ctx.strokeStyle = '#991b1b';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(slX + 2, slY, 16, 12);
+    // Blue chute
+    ctx.fillStyle = '#2563eb';
+    roundRect(ctx, slX + 3, slY + 11, 14, 28, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#93c5fd';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(slX + 6, slY + 14);
+    ctx.lineTo(slX + 6, slY + 35);
+    ctx.moveTo(slX + 14, slY + 14);
+    ctx.lineTo(slX + 14, slY + 35);
+    ctx.stroke();
+
+    // Building shadow
+    ctx.fillStyle = 'rgba(48, 52, 34, 0.25)';
+    roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w, fp.h - 4, 5);
+    ctx.fill();
+
+    // Sunny-yellow kindergarten walls
+    ctx.fillStyle = '#fde047';
+    roundRect(ctx, fp.x, fp.y + 16, fp.w, fp.h - 16, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Bright playful sky-blue & white windows
+    for (const wx of [fp.x + 14, fp.x + 30, fp.x + fp.w - 40, fp.x + fp.w - 24]) {
+      ctx.fillStyle = '#bae6fd';
+      roundRect(ctx, wx, fp.y + fp.h - 21, 11, 12, 3);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+
+    // Cheerful red entrance door with tiny ladybug dot
+    ctx.fillStyle = '#e11d48';
+    roundRect(ctx, cx - 9, fp.y + fp.h - 20, 18, 20, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#9f1239';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(cx + 5, fp.y + fp.h - 9, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Warm terracotta-coral pitched roof with playful skylight dot
+    ctx.fillStyle = '#ea580c';
+    roundRect(ctx, fp.x - 4, fp.y + 2, fp.w + 8, fp.h - 32, 4);
+    ctx.fill();
+    ctx.fillStyle = '#fb923c';
+    ctx.fillRect(fp.x - 2, fp.y + 4, fp.w + 4, (fp.h - 32) * 0.45);
+    ctx.strokeStyle = '#9a3412';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(fp.x - 4, fp.y + 2, fp.w + 8, fp.h - 32);
+
+    // Cute ladybug emblem medallion on roof ridge
+    ctx.fillStyle = '#e11d48';
+    ctx.beginPath();
+    ctx.arc(cx, fp.y + 18, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#1f2937';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#1f2937';
+    ctx.beginPath();
+    ctx.arc(cx - 2.5, fp.y + 17, 1.4, 0, Math.PI * 2);
+    ctx.arc(cx + 2.5, fp.y + 19.5, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    this.drawBuildingBadge(ctx, cx + 8, fp.y - 16, 'MŠ ŠKOLKA 286', '#ca8a04');
+    ctx.restore();
+  }
+
   private drawJiskra(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
     const p = mapData.jiskraPitch;
     const cx = p.x + p.w / 2;
@@ -2068,10 +2475,12 @@ export class WorldRenderer {
     const shDx = Math.cos(tInfo.shadowAngle) * tInfo.shadowLen;
     const shDy = Math.sin(tInfo.shadowAngle) * tInfo.shadowLen;
 
-    // 1. Waving flags on municipal hall, chateau & Řopík bunker
+    // 1. Waving flags on municipal hall, school, chateau & Řopík bunker
     const uradFp = mapData.anchors.urad.footprint;
     drawFlag(ctx, uradFp.x + 12, uradFp.y + 18, time, 'czech', 42);
     drawFlag(ctx, uradFp.x + uradFp.w - 12, uradFp.y + 18, time + 0.8, 'village', 40);
+    const skola1Fp = mapData.anchors.skola1.footprint;
+    drawFlag(ctx, skola1Fp.x - 6, skola1Fp.y + skola1Fp.h + 10, time + 1.1, 'czech', 36);
     const ropikPos = mapData.anchors.ropik?.pos ?? mapData.ropikPos;
     drawFlag(ctx, ropikPos.x + 2, ropikPos.y - 12, time + 1.4, 'czech', 34);
     const zFp = mapData.anchors.zamek.footprint;

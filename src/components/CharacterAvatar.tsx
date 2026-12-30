@@ -53,7 +53,9 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
   const skinTone = ['#f5d0b5', '#efc4a4', '#f7d8c2', '#e8b996'][seed % 4];
   const resolvedHair =
     hairColor ?? ['#4a3121', '#6c4830', '#9c6e3b', '#c29b61', '#7d7a75'][seed % 5];
-  const showGlasses = hasGlasses ?? seed % 3 === 1;
+  const isSvgPortrait = !src || src.startsWith('svg:');
+  const svgKind = src?.startsWith('svg:') ? src.slice(4) : null;
+  const showGlasses = hasGlasses ?? (svgKind === 'karel' ? true : svgKind === 'lucka' ? false : seed % 3 === 1);
   const ringClass = ring !== 'none' ? `ring-${ring}` : '';
 
   return (
@@ -63,7 +65,7 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
       title={name}
       aria-label={name}
     >
-      {src && !imgFailed ? (
+      {!isSvgPortrait && !imgFailed ? (
         <img
           src={src}
           alt={name}
@@ -126,8 +128,52 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
             strokeWidth="2.3"
             strokeLinecap="round"
           />
-          {/* Optional hat */}
-          {hatColor && (
+          {/* Karel: navy caretaker cap & subtle mustache */}
+          {svgKind === 'karel' && (
+            <g>
+              <path
+                d="M41 49.5 Q50 47.2 59 49.5 Q55 51.8 50 50.8 Q45 51.8 41 49.5 Z"
+                fill={resolvedHair}
+                opacity="0.9"
+              />
+              <path
+                d="M27 30 C29 14, 71 14, 73 30 Z"
+                fill="#1e3a5f"
+                stroke="#132640"
+                strokeWidth="1.5"
+              />
+              <ellipse cx="50" cy="30.5" rx="25" ry="4.5" fill="#172d4a" />
+              <path
+                d="M34 31 C40 35, 62 35, 74 32 L72 29 C60 30, 44 30, 34 31 Z"
+                fill="#112238"
+              />
+              <rect x="30" y="25.5" width="40" height="3.2" rx="1.4" fill="#d9a441" opacity="0.9" />
+              <circle cx="50" cy="21" r="2.8" fill="#f5c542" stroke="#925d0f" strokeWidth="1" />
+            </g>
+          )}
+          {/* Jarka: tall white chef hat */}
+          {svgKind === 'jarka' && (
+            <g>
+              <circle cx="37" cy="18" r="10.5" fill="#fffdf7" stroke="#d9cfc0" strokeWidth="1.5" />
+              <circle cx="50" cy="14" r="12" fill="#fffdf7" stroke="#d9cfc0" strokeWidth="1.5" />
+              <circle cx="63" cy="18" r="10.5" fill="#fffdf7" stroke="#d9cfc0" strokeWidth="1.5" />
+              <rect x="31" y="19" width="38" height="12" rx="3" fill="#fffdf7" stroke="#d9cfc0" strokeWidth="1.5" />
+              <line x1="33" y1="26" x2="67" y2="26" stroke="#e5dbcc" strokeWidth="1.5" />
+            </g>
+          )}
+          {/* Lucka: cheerful beruška / flower hairpin */}
+          {svgKind === 'lucka' && (
+            <g transform="translate(65,25) rotate(14)">
+              <circle cx="0" cy="0" r="6.2" fill="#d63b2f" stroke="#241c15" strokeWidth="1.3" />
+              <circle cx="-4.6" cy="-2.2" r="2.4" fill="#241c15" />
+              <line x1="-1.5" y1="-5.2" x2="3.8" y2="4.2" stroke="#241c15" strokeWidth="1.2" />
+              <circle cx="2" cy="-2.2" r="1.15" fill="#241c15" />
+              <circle cx="-1" cy="2.6" r="1.15" fill="#241c15" />
+              <circle cx="3.3" cy="1.1" r="0.95" fill="#241c15" />
+            </g>
+          )}
+          {/* Optional generic hat */}
+          {!svgKind && hatColor && (
             <g>
               <ellipse cx="50" cy="25" rx="25" ry="5" fill={hatColor} />
               <path d="M32 25 C34 11, 66 11, 68 25 Z" fill={hatColor} />

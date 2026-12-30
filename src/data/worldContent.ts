@@ -149,6 +149,36 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
     color: '#4338ca',
     funFact: 'Děčínská ulice spojuje obec směrem na Ústí i Děčín a hlášení místního rozhlasu začíná nezaměnitelnou znělkou, při níž ztichne i štěkot psů.',
   },
+  skola1: {
+    id: 'skola1',
+    name: 'ZŠ Velké Březno — hlavní budova',
+    shortName: 'ZŠ Školní 87',
+    address: 'Školní 87, Velké Březno',
+    description: 'Poctivá vesnická škola s ciferníkem na štítě, kde už generace Březeňáků luští vyjmenovaná slova i rozvrh zvonění.',
+    icon: '🏫',
+    color: '#c27829',
+    funFact: 'Základní škola ve Velkém Březně sídlí ve Školní ulici č. 87 a patří k přirozeným pilířům obce — ráno tu cinká zvonek a odpoledne se ulice rozezní dětským smíchem.',
+  },
+  skola2: {
+    id: 'skola2',
+    name: 'ZŠ Velké Březno — jídelna a družina',
+    shortName: 'Školní jídelna',
+    address: 'Školní 228, Velké Březno',
+    description: 'Druhá školní budova, odkud se kolem poledne line vůně buchtiček se šodó a po vyučování tu žije družina.',
+    icon: '🍲',
+    color: '#9f4f32',
+    funFact: 'V budově na Školní 228 funguje školní jídelna a družina. Traduje se, že fronta na teplé buchtičky se šodó dokáže být rychlejší než sprinterské finále na Jiskře.',
+  },
+  skolka: {
+    id: 'skolka',
+    name: 'Mateřská škola Velké Březno',
+    shortName: 'MŠ Školka',
+    address: 'Alej sportovců 286, Velké Březno',
+    description: 'Veselá žlutá školka u Aleje sportovců se zahrádkou, pískovištěm a nejspolehlivějším týmem malých pomocníků ve třídě Berušek.',
+    icon: '🧸',
+    color: '#ca8a04',
+    funFact: 'Mateřská škola stojí přímo u Aleje sportovců nedaleko hřiště a labské zeleně, takže si tu předškoláci užívají procházky i pohyb na čerstvém vzduchu.',
+  },
 };
 
 export const NPCS: Record<NpcId, NpcDef> = {
@@ -319,6 +349,62 @@ export const NPCS: Record<NpcId, NpcDef> = {
       'Pozdravuj babičku a řekni jí, že formulář má pořád platný!',
     ],
   },
+  karel: {
+    id: 'karel',
+    name: 'Pan školník Karel',
+    role: 'Školník ZŠ Školní 87',
+    landmarkId: 'skola1',
+    portrait: 'svg:karel',
+    shirtColor: '#2563eb',
+    hairColor: '#6b7280',
+    hatColor: '#1e3a8a',
+    greetingLines: [
+      'Nazdar! Tady na Školní 87 drží všechno pohromadě šroubovák, lepicí páska a dobrá nálada.',
+      'Jenže dneska si z nás školní zvonek dělá legraci — cinká si, jak chce!',
+    ],
+    bellReactions: [
+      'Cinkej si, ale o hodině ne!',
+      'Počkej, to je lepší zvuk než ta moje splašená ústředna!',
+      'Žádný driftování po schodech, zrovna jsem vytřel chodbu!',
+    ],
+  },
+  jarka: {
+    id: 'jarka',
+    name: 'Paní kuchařka Jarka',
+    role: 'Vedoucí školní jídelny',
+    landmarkId: 'skola2',
+    portrait: 'svg:jarka',
+    shirtColor: '#f8fafc',
+    hairColor: '#92400e',
+    hatColor: '#ffffff',
+    greetingLines: [
+      'Ahoj, hladovče! V kuchyni na Školní 228 se dneska pečou buchtičky se šodó.',
+      'Ale u výdejního okénka to teď lítá rychleji než v pátek po páté hodině!',
+    ],
+    bellReactions: [
+      'Už to cinká na přestávku, nebo na oběd?',
+      'Přidám ti lžíci šodó navíc, ale ruce nejdřív pod vodu!',
+      'Jestli jedeš na kole bez snídaně, dostaneš aspoň tác na cestu!',
+    ],
+  },
+  lucka: {
+    id: 'lucka',
+    name: 'Paní učitelka Lucka',
+    role: 'Učitelka MŠ (třída Berušek)',
+    landmarkId: 'skolka',
+    portrait: 'svg:lucka',
+    shirtColor: '#e11d48',
+    hairColor: '#78350f',
+    greetingLines: [
+      'Ahoj! Vítej u Berušek na Aleji sportovců — tady se pořád něco děje!',
+      'Děti zrovna vyrazily na zahrádku a uvnitř zůstal po hračkách pořádný tajfun.',
+    ],
+    bellReactions: [
+      'Děti, pozor, jede cyklista z Berušek!',
+      'Cink-cink! Ještě jednou a složíme o tobě písničku do kroužku!',
+      'Sluníčkový pozdrav na cestu, hlavně opatrně kolem pískoviště!',
+    ],
+  },
 };
 
 export const ITEMS: Record<InventoryItemId, InventoryItemDef> = {
@@ -393,6 +479,24 @@ export const ITEMS: Record<InventoryItemId, InventoryItemDef> = {
     name: 'Fanouškovská šála Jiskry',
     icon: '🧣',
     description: 'Zeleno-bílá chlouba ze sportovního areálu u Labe.',
+  },
+  klic_skolnik: {
+    id: 'klic_skolnik',
+    name: 'Náhradní klíč od školní ústředny',
+    icon: '🔑',
+    description: 'Památeční přívěsek od pana školníka Karla. Prý odemkne i tajemství přestávky.',
+  },
+  buchticky: {
+    id: 'buchticky',
+    name: 'Teplé buchtičky se šodó',
+    icon: '🥐',
+    description: 'Krabička voňavého štěstí od paní kuchařky Jarky ze Školní 228.',
+  },
+  slunicko_razitko: {
+    id: 'slunicko_razitko',
+    name: 'Sluníčkové razítko od Berušek',
+    icon: '🌞',
+    description: 'Nejvyšší vyznamenání třídy Berušek za bleskový úklid všech hraček.',
   },
   kronika: {
     id: 'kronika',
@@ -553,6 +657,33 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
     badge: 'SRDCE OBCE',
     icon: '🏛️',
   },
+  skola1: {
+    id: 'skola1',
+    title: 'ZŠ Velké Březno — Školní 87',
+    subtitle: 'Hlavní budova & ranní zvonění',
+    realFact: 'Hlavní budova základní školy ve Školní ulici č. 87 vychovala už několik generací Velkobřezeňáků. K jejímu typickému obrazu patří pečlivě udržovaná školní chodba, ciferník na průčelí i přesné ranní zvonění.',
+    accentColor: '#c27829',
+    badge: 'ŠKOLNÍ ULICÍ',
+    icon: '🏫',
+  },
+  skola2: {
+    id: 'skola2',
+    title: 'Školní jídelna a družina',
+    subtitle: 'Školní 228 · království buchtiček',
+    realFact: 'Druhá budova základní školy na adrese Školní 228 slouží jako školní jídelna i družina. Místní klasika v čele s buchtičkami se šodó tu po vyučování spolehlivě dobije baterky každému školákovi.',
+    accentColor: '#9f4f32',
+    badge: 'VÝDEJNÍ OKÉNKO',
+    icon: '🍲',
+  },
+  skolka: {
+    id: 'skolka',
+    title: 'Mateřská škola Velké Březno',
+    subtitle: 'Alej sportovců 286 · třída Berušek',
+    realFact: 'Mateřská škola stojí v Aleji sportovců č. 286 jen kousek od sportovního areálu a cesty k Labi. Je to jedno z nejveselejších míst v celé obci — obklopené zahradou, pískovištěm a dětským smíchem.',
+    accentColor: '#ca8a04',
+    badge: 'TŘÍDA BERUŠEK',
+    icon: '🧸',
+  },
 };
 
 export const QUESTS: Record<QuestId, QuestDef> = {
@@ -661,6 +792,57 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     unlocksPostcard: 'ropik',
     miniGame: 'penalty',
   },
+  q_skola1: {
+    id: 'q_skola1',
+    title: 'Zblázněný školní zvonek',
+    shortTitle: 'Školní zvonek',
+    giver: 'karel',
+    landmarkId: 'skola1',
+    summary: 'Školník Karel zápasí se splašenou ústřednou na Školní 87 — srovnej zvonění, než dostane celá škola záchvat smíchu!',
+    steps: [
+      'Zajdi za panem školníkem Karlem ke ZŠ Školní 87',
+      'Zkroť bláznivý školní zvonek podle správného rytmu',
+      'Vyzvedni si památeční klíč a pohlednici školy',
+    ],
+    rewardText: 'Náhradní klíč od školní ústředny + pohlednice ZŠ',
+    rewardItems: ['klic_skolnik'],
+    unlocksPostcard: 'skola1',
+    miniGame: 'schoolbell',
+  },
+  q_skola2: {
+    id: 'q_skola2',
+    title: 'Buchtičky se šodó u výdejního okénka',
+    shortTitle: 'Školní jídelna',
+    giver: 'jarka',
+    landmarkId: 'skola2',
+    summary: 'Ve školní jídelně na Školní 228 se strhl polední nával! Pomoz paní kuchařce Jarce vydat obědy bez jediného zmatku.',
+    steps: [
+      'Zaskoč za paní kuchařkou Jarkou k jídelně Školní 228',
+      'Obsluž výdejní okénko a nerozlij šodó',
+      'Odnes si teplé buchtičky a pohlednici jídelny',
+    ],
+    rewardText: 'Teplé buchtičky se šodó + pohlednice Jídelna',
+    rewardItems: ['buchticky'],
+    unlocksPostcard: 'skola2',
+    miniGame: 'canteen',
+  },
+  q_skolka: {
+    id: 'q_skolka',
+    title: 'Velký zmatek u Berušek',
+    shortTitle: 'Úklid ve školce',
+    giver: 'lucka',
+    landmarkId: 'skolka',
+    summary: 'Po ranním hraní ve třídě Berušek vypadá školka na Aleji sportovců jak po vichřici. Pomoz paní učitelce Lucce všechno roztřídit!',
+    steps: [
+      'Stav se za paní učitelkou Luckou v MŠ na Aleji sportovců',
+      'Ukliď a roztřiď rozházené hračky u Berušek',
+      'Získej sluníčkové razítko a pohlednici školky',
+    ],
+    rewardText: 'Sluníčkové razítko od Berušek + pohlednice MŠ',
+    rewardItems: ['slunicko_razitko'],
+    unlocksPostcard: 'skolka',
+    miniGame: 'kindergarten',
+  },
   q_slavnost: {
     id: 'q_slavnost',
     title: 'Hlášení obecního rozhlasu a Zámecká slavnost',
@@ -668,9 +850,9 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     giver: 'tajemnice',
     landmarkId: 'urad',
     targetLandmarkId: 'zamek',
-    summary: 'Splň alespoň 5 z 6 úkolů ve vsi, vyhlaš slavnost obecním rozhlasem na úřadě a dones kroniku paní Haně na zámek!',
+    summary: 'Splň alespoň 6 z 9 úkolů po celé obci, vyhlaš slavnost obecním rozhlasem na úřadě a dones kroniku paní Haně na zámek!',
     steps: [
-      'Dokonči 5 úkolů po celém Velkém Březně',
+      'Dokonči 6 úkolů po celém Velkém Březně',
       'Vyber styl hlášení v obecním rozhlasu na Děčínské 211',
       'Doruč kroniku kastelánce Haně na zámek',
     ],
@@ -688,6 +870,9 @@ export const QUEST_ORDER: QuestId[] = [
   'q_privoz',
   'q_cibich',
   'q_jiskra',
+  'q_skola1',
+  'q_skola2',
+  'q_skolka',
   'q_slavnost',
 ];
 
@@ -854,8 +1039,18 @@ export const BREZNO_QUIZ: {
   },
 ];
 
-function countCompletedMainQuests(state: GameState): number {
-  const ids: QuestId[] = ['q_babicka', 'q_pav', 'q_hurvinek', 'q_privoz', 'q_cibich', 'q_jiskra'];
+function countCompletedSideQuests(state: GameState): number {
+  const ids: QuestId[] = [
+    'q_babicka',
+    'q_pav',
+    'q_hurvinek',
+    'q_privoz',
+    'q_cibich',
+    'q_jiskra',
+    'q_skola1',
+    'q_skola2',
+    'q_skolka',
+  ];
   return ids.filter((id) => state.quests[id]?.status === 'completed').length;
 }
 
@@ -885,7 +1080,7 @@ export function buildDialogueForNpc(
   state: GameState,
 ): { startId: string; nodes: Record<string, DialogueNode> } {
   const afterRadio = radioAfterword(state);
-  const completedSide = countCompletedMainQuests(state);
+  const completedSide = countCompletedSideQuests(state);
   const has = (item: InventoryItemId) => state.inventory.includes(item);
 
   // 1) BABIČKA KVĚTA (q_babicka)
@@ -1667,7 +1862,361 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 9) PANÍ TAJEMNICE (urad — q_slavnost)
+  // 9) PAN ŠKOLNÍK KAREL (skola1 — q_skola1)
+  if (npcId === 'karel') {
+    const q = state.quests.q_skola1;
+    if (q.status === 'completed') {
+      return {
+        startId: 'done',
+        nodes: {
+          done: {
+            id: 'done',
+            speaker: 'npc',
+            text:
+              afterRadio ||
+              'Zvonek zase poslouchá jak hodinky! Díky tobě mají učitelé nervy v klidu a děti přestávky přesně na vteřinu.',
+            mood: 'proud',
+            choices: [
+              { label: 'Rádo se stalo, pane Karle!', action: { type: 'close' }, variant: 'primary' },
+              {
+                label: 'A šlo by nastavit přestávku na půl hodiny?',
+                nextId: 'break_joke',
+                variant: 'funny',
+              },
+            ],
+          },
+          break_joke: makeCloseNode(
+            'break_joke',
+            'Pšt, to neříkej nahlas! Tuhle prosbu už na mě zkoušela půlka páté třídy… i já v roce osmdesát pět.',
+            'funny',
+          ),
+        },
+      };
+    }
+
+    if (q.status === 'ready' || (q.status === 'active' && q.miniGameWon)) {
+      return {
+        startId: 'won',
+        nodes: {
+          won: {
+            id: 'won',
+            speaker: 'npc',
+            text: 'Krása! Zvonek cinká jako za zlatých časů a ústředna už ani nepípá v morseovce. Tady máš památeční přívěsek s klíčem!',
+            mood: 'proud',
+            choices: [
+              {
+                label: 'Díky za klíč a pohlednici školy!',
+                action: { type: 'completeQuest', questId: 'q_skola1' },
+                variant: 'primary',
+              },
+            ],
+          },
+        },
+      };
+    }
+
+    if (q.status === 'active') {
+      return {
+        startId: 'retry',
+        nodes: {
+          retry: {
+            id: 'retry',
+            speaker: 'npc',
+            text: 'Ta mrcha školní zase řinčí každou minutu! Koukneš na ovládací pult ústředny?',
+            mood: 'surprised',
+            choices: [
+              {
+                label: 'Jasně, zkrotím školní zvonek!',
+                action: { type: 'startMiniGame', miniGame: 'schoolbell', questId: 'q_skola1' },
+                variant: 'primary',
+              },
+              { label: 'Stavím se za chvilku', action: { type: 'close' }, variant: 'neutral' },
+            ],
+          },
+        },
+      };
+    }
+
+    return {
+      startId: 'intro',
+      nodes: {
+        intro: {
+          id: 'intro',
+          speaker: 'npc',
+          text: 'No nazdar, pojď blíž! Školní zvonek se nám úplně zbláznil — ráno zazvonil na velkou přestávku uprostřed hymny a teď si hraje vlastní disko.',
+          mood: 'surprised',
+          choices: [
+            {
+              label: 'Pustím se do toho! Ukažte ústřednu.',
+              action: { type: 'startMiniGame', miniGame: 'schoolbell', questId: 'q_skola1' },
+              variant: 'primary',
+            },
+            {
+              label: 'Děti by to asi nechaly tak, že?',
+              nextId: 'kids_joke',
+              variant: 'funny',
+            },
+          ],
+        },
+        kids_joke: {
+          id: 'kids_joke',
+          speaker: 'npc',
+          text: 'Ty už by nejradši zvolily zvonek starostou! Ale my to potřebujem srovnat do rytmu, než se otevřou dveře.',
+          mood: 'funny',
+          choices: [
+            {
+              label: 'Jdu srovnat zvonění!',
+              action: { type: 'startMiniGame', miniGame: 'schoolbell', questId: 'q_skola1' },
+              variant: 'primary',
+            },
+            {
+              label: 'Beru úkol, hned jsem zpátky.',
+              action: { type: 'startQuest', questId: 'q_skola1' },
+              variant: 'neutral',
+            },
+          ],
+        },
+      },
+    };
+  }
+
+  // 10) PANÍ KUCHAŘKA JARKA (skola2 — q_skola2)
+  if (npcId === 'jarka') {
+    const q = state.quests.q_skola2;
+    if (q.status === 'completed') {
+      return {
+        startId: 'done',
+        nodes: {
+          done: {
+            id: 'done',
+            speaker: 'npc',
+            text:
+              afterRadio ||
+              'Všechny talíře vylízaný, ani kapka šodó na podlaze! Kdykoli půjdeš kolem Školní 228, dej si pozor, ať nezmizíš v naší frontě na buchtičky.',
+            mood: 'proud',
+            choices: [
+              { label: 'Děkuju za buchtičky, Jarko!', action: { type: 'close' }, variant: 'primary' },
+              {
+                label: 'Tajemství toho šodó?',
+                nextId: 'secret_sodo',
+                variant: 'funny',
+              },
+            ],
+          },
+          secret_sodo: makeCloseNode(
+            'secret_sodo',
+            'Poctivá vanilka, nula spěchu a vždycky jedna naběračka navíc pro toho, kdo pěkně pozdraví!',
+            'happy',
+          ),
+        },
+      };
+    }
+
+    if (q.status === 'ready' || (q.status === 'active' && q.miniGameWon)) {
+      return {
+        startId: 'won',
+        nodes: {
+          won: {
+            id: 'won',
+            speaker: 'npc',
+            text: 'No to byl fofr! Výdejní okénko frčelo jak dobře namazaný motor. Tady máš krabičku teplých buchtiček se šodó — zaslouženě!',
+            mood: 'proud',
+            choices: [
+              {
+                label: 'Mňam, díky za buchtičky!',
+                action: { type: 'completeQuest', questId: 'q_skola2' },
+                variant: 'primary',
+              },
+            ],
+          },
+        },
+      };
+    }
+
+    if (q.status === 'active') {
+      return {
+        startId: 'retry',
+        nodes: {
+          retry: {
+            id: 'retry',
+            speaker: 'npc',
+            text: 'Fronta u okénka už ťuká lžícemi do táců! Půjdete se mnou vydávat buchtičky?',
+            mood: 'happy',
+            choices: [
+              {
+                label: 'Jdu za výdejní okénko!',
+                action: { type: 'startMiniGame', miniGame: 'canteen', questId: 'q_skola2' },
+                variant: 'primary',
+              },
+              { label: 'Za moment jsem tady', action: { type: 'close' }, variant: 'neutral' },
+            ],
+          },
+        },
+      };
+    }
+
+    return {
+      startId: 'intro',
+      nodes: {
+        intro: {
+          id: 'intro',
+          speaker: 'npc',
+          text: 'Jé, zlatý ruce navíc! Dneska jsou buchtičky se šodó — to znamená jediné: celá družina stojí u okénka už dvacet minut před polednem.',
+          mood: 'happy',
+          choices: [
+            {
+              label: 'Navlíknu zástěru! Jdu vydávat.',
+              action: { type: 'startMiniGame', miniGame: 'canteen', questId: 'q_skola2' },
+              variant: 'primary',
+            },
+            {
+              label: 'Doufám, že na mě taky zbyde…',
+              nextId: 'promise',
+              variant: 'funny',
+            },
+          ],
+        },
+        promise: {
+          id: 'promise',
+          speaker: 'npc',
+          text: 'Neboj, schovala jsem jednu poctivou porci stranou! Stačí mi na chvilku pomoct udržet tempo u výdejního okénka.',
+          mood: 'funny',
+          choices: [
+            {
+              label: 'Domluveno, jdem na buchtičky!',
+              action: { type: 'startMiniGame', miniGame: 'canteen', questId: 'q_skola2' },
+              variant: 'primary',
+            },
+            {
+              label: 'Beru úkol, jen si umyju ruce.',
+              action: { type: 'startQuest', questId: 'q_skola2' },
+              variant: 'neutral',
+            },
+          ],
+        },
+      },
+    };
+  }
+
+  // 11) PANÍ UČITELKA LUCKA (skolka — q_skolka)
+  if (npcId === 'lucka') {
+    const q = state.quests.q_skolka;
+    if (q.status === 'completed') {
+      return {
+        startId: 'done',
+        nodes: {
+          done: {
+            id: 'done',
+            speaker: 'npc',
+            text:
+              afterRadio ||
+              'Třída Berušek se leskne jako nová a děti z tebe měly obří radost! Sluníčkové razítko je teď tvoje tajná superschopnost.',
+            mood: 'proud',
+            choices: [
+              { label: 'Díky, paní učitelko!', action: { type: 'close' }, variant: 'primary' },
+              {
+                label: 'Kolik kostek skončilo pod skříní?',
+                nextId: 'blocks_joke',
+                variant: 'funny',
+              },
+            ],
+          },
+          blocks_joke: makeCloseNode(
+            'blocks_joke',
+            'Přesně dvanáct kostek, jedna plastová jahoda a podezřele unavený plyšový hroch!',
+            'funny',
+          ),
+        },
+      };
+    }
+
+    if (q.status === 'ready' || (q.status === 'active' && q.miniGameWon)) {
+      return {
+        startId: 'won',
+        nodes: {
+          won: {
+            id: 'won',
+            speaker: 'npc',
+            text: 'Wau, tak rychle ještě nikdo neuklidil ani před focením! Celá třída Berušek tleská — tady máš naše slavnostní sluníčkové razítko!',
+            mood: 'proud',
+            choices: [
+              {
+                label: 'Přijmout sluníčkové razítko 🌞',
+                action: { type: 'completeQuest', questId: 'q_skolka' },
+                variant: 'primary',
+              },
+            ],
+          },
+        },
+      };
+    }
+
+    if (q.status === 'active') {
+      return {
+        startId: 'retry',
+        nodes: {
+          retry: {
+            id: 'retry',
+            speaker: 'npc',
+            text: 'Kostky a plyšáci jsou pořád v jednom kole! Pomůžeš mi je u Berušek roztřídit?',
+            mood: 'surprised',
+            choices: [
+              {
+                label: 'Jasně, jdu uklidit hernu!',
+                action: { type: 'startMiniGame', miniGame: 'kindergarten', questId: 'q_skolka' },
+                variant: 'primary',
+              },
+              { label: 'Vrátím se za chviličku', action: { type: 'close' }, variant: 'neutral' },
+            ],
+          },
+        },
+      };
+    }
+
+    return {
+      startId: 'intro',
+      nodes: {
+        intro: {
+          id: 'intro',
+          speaker: 'npc',
+          text: 'Ahoj! Zachraň nás! Děti ze třídy Berušek si ráno hrály na velkou expedici, pak vyběhly na zahrádku a tady to vypadá jak po malým zemětřesení.',
+          mood: 'surprised',
+          choices: [
+            {
+              label: 'Berušky nezůstanou ve štychu! Uklidím to.',
+              action: { type: 'startMiniGame', miniGame: 'kindergarten', questId: 'q_skolka' },
+              variant: 'primary',
+            },
+            {
+              label: 'To je asi moderní instalace z kostek, ne?',
+              nextId: 'art_joke',
+              variant: 'funny',
+            },
+          ],
+        },
+        art_joke: {
+          id: 'art_joke',
+          speaker: 'npc',
+          text: 'Umění by to bylo krásný, kdyby se přes něj dalo projít na oběd! Skočíš na rychlé třídění hraček?',
+          mood: 'funny',
+          choices: [
+            {
+              label: 'Jdem na to, zachráním koberec!',
+              action: { type: 'startMiniGame', miniGame: 'kindergarten', questId: 'q_skolka' },
+              variant: 'primary',
+            },
+            {
+              label: 'Beru úkol, za chvíli pomůžu.',
+              action: { type: 'startQuest', questId: 'q_skolka' },
+              variant: 'neutral',
+            },
+          ],
+        },
+      },
+    };
+  }
+
+  // 12) PANÍ TAJEMNICE (urad — q_slavnost)
   const q = state.quests.q_slavnost;
   if (q.status === 'completed') {
     return {
@@ -1723,14 +2272,14 @@ export function buildDialogueForNpc(
     };
   }
 
-  if (q.status === 'locked' && completedSide < 5) {
+  if (q.status === 'locked' && completedSide < 6) {
     return {
       startId: 'locked',
       nodes: {
         locked: {
           id: 'locked',
           speaker: 'npc',
-          text: `Už brousím mikrofon obecního rozhlasu! Ale než spustíme hlášení o Zámecké slavnosti, potřebujeme dát dohromady aspoň 5 z 6 úkolů po vsi. Zatím máš ${completedSide}/5.`,
+          text: `Už brousím mikrofon obecního rozhlasu! Ale než spustíme hlášení o Zámecké slavnosti, potřebujeme dát dohromady aspoň 6 z 9 úkolů po vsi. Zatím máš ${completedSide}/6.`,
           mood: 'neutral',
           choices: [
             { label: 'Dobře, oběhnu ještě sousedy!', action: { type: 'close' }, variant: 'primary' },
@@ -1789,6 +2338,9 @@ export function createInitialGameState(heroId: HeroId): GameState {
       q_privoz: { status: 'available', stage: 0, miniGameWon: false },
       q_cibich: { status: 'available', stage: 0, miniGameWon: false },
       q_jiskra: { status: 'available', stage: 0, miniGameWon: false },
+      q_skola1: { status: 'available', stage: 0, miniGameWon: false },
+      q_skola2: { status: 'available', stage: 0, miniGameWon: false },
+      q_skolka: { status: 'available', stage: 0, miniGameWon: false },
       q_slavnost: { status: 'locked', stage: 0, miniGameWon: false },
     },
     activeQuestId: 'q_babicka',
