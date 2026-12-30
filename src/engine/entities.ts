@@ -10,7 +10,184 @@ import {
   Vec2,
   WorldMapData,
 } from '../types/game';
+import { COLLECTIBLES } from '../data/worldContent';
 import { getLabeNorthY, getLabeShoreY } from './worldRenderer';
+
+const ROAD_WALK_CELL = 4;
+const ROAD_HALF_WIDTHS: Record<string, number> = {
+  main: 26,
+  local: 20,
+  cycleway: 18,
+  footway: 16,
+  service: 16,
+};
+
+// Precomputed fast raster mask of walkable roads, paths, squares & landmark clearings
+export class RoadWalkMask {
+  public readonly cell = ROAD_WALK_CELL;
+  public readonly cols: number;
+  public readonly rows: number;
+  public readonly width: number;
+  public readonly height: number;
+  public readonly data: Uint8Array;
+
+  constructor(mapData: WorldMapData) {
+    this.width = mapData.width;
+    this.height = mapData.height;
+    this.cols = Math.ceil(mapData.width / this.cell);
+    this.rows = Math.ceil(mapData.height / this.cell);
+    this.data = new Uint8Array(this.cols * this.rows);
+
+    // 1. Stamp all real roads & paths with exact matching half-widths
+    for (const road of mapData.roads) {
+      const r = ROAD_HALF_WIDTHS[road.kind] ?? 16;
+      const pts = road.points;
+      for (let i = 1; i < pts.length; i++) {
+        this.stampCapsule(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y, r, 1);
+      }
+      if (pts.length === 1) {
+        this.stampDisk(pts[0].x, pts[0].y, r, 1);
+      }
+    }
+
+    // 2. Stamp generous interaction plazas at every landmark anchor
+    for (const anchor of Object.values(mapData.anchors)) {
+      this.stampDisk(anchor.interactPos.x, anchor.interactPos.y, 38, 1);
+    }
+
+    // 3. Stamp collectibles, ferry pier clearing, and Jiskra football pitch
+    for (const col of COLLECTIBLES) {
+      this.stampDisk(col.pos.x, col.pos.y, 26, 1);
+    }
+    this.stampDisk(mapData.ferryDock.x, mapData.ferryDock.y, 24, 1);
+
+    const jp = mapData.jiskraPitch;
+    if (jp) {
+      this.stampRect(jp.x, jp.y, jp.x + jp.w, jp.y + jp.h, 1);
+    }
+
+    // 4. Carve out solid building colliders with 2px inset
+    for (const c of mapData.colliders) {
+      this.stampRect(c.x + 2, c.y + 2, c.x + c.w - 2, c.y + c.h - 2, 0);
+    }
+
+    // 5. Re-stamp core r=18 plaza at each anchor so every NPC/spawn is guaranteed walkable
+    for (const anchor of Object.values(mapData.anchors)) {
+      this.stampDisk(anchor.interactPos.x, anchor.interactPos.y, 18, 1);
+    }
+  }
+
+  private stampDisk(cx: number, cy: number, r: number, val: number) {
+    const c = this.cell;
+    const x0 = Math.max(0, Math.floor((cx - r) / c));
+    const x1 = Math.min(this.cols - 1, Math.floor((cx + r) / c));
+    const y0 = Math.max(0, Math.floor((cy - r) / c));
+    const y1 = Math.min(this.rows - 1, Math.floor((cy + r) / c));
+    const r2 = r * r;
+    for (let gy = y0; gy <= y1; gy++) {
+      const wy = gy * c + c * 0.5;
+      const dy = wy - cy;
+      const rowOff = gy * this.cols;
+      for (let gx = x0; gx <= x1; gx++) {
+        const wx = gx * c + c * 0.5;
+        const dx = wx - cx;
+        if (dx * dx + dy * dy <= r2) {
+          this.data[rowOff + gx] = val;
+        }
+      }
+    }
+  }
+
+  private stampRect(xMin: number, yMin: number, xMax: number, yMax: number, val: number) {
+    if (xMax <= xMin || yMax <= yMin) return;
+    const c = this.cell;
+    const x0 = Math.max(0, Math.floor(xMin / c));
+    const x1 = Math.min(this.cols - 1, Math.floor(xMax / c));
+    const y0 = Math.max(0, Math.floor(yMin / c));
+    const y1 = Math.min(this.rows - 1, Math.floor(yMax / c));
+    for (let gy = y0; gy <= y1; gy++) {
+      const rowOff = gy * this.cols;
+      for (let gx = x0; gx <= x1; gx++) {
+        this.data[rowOff + gx] = val;
+      }
+    }
+  }
+
+  private stampCapsule(ax: number, ay: number, bx: number, by: number, r: number, val: number) {
+    const c = this.cell;
+    const x0 = Math.max(0, Math.floor((Math.min(ax, bx) - r) / c));
+    const x1 = Math.min(this.cols - 1, Math.floor((Math.max(ax, bx) + r) / c));
+    const y0 = Math.max(0, Math.floor((Math.min(ay, by) - r) / c));
+    const y1 = Math.min(this.rows - 1, Math.floor((Math.max(ay, by) + r) / c));
+    const vx = bx - ax;
+    const vy = by - ay;
+    const len2 = vx * vx + vy * vy;
+    const r2 = r * r;
+    for (let gy = y0; gy <= y1; gy++) {
+      const wy = gy * c + c * 0.5;
+      const rowOff = gy * this.cols;
+      for (let gx = x0; gx <= x1; gx++) {
+        const wx = gx * c + c * 0.5;
+        let t = len2 > 0 ? ((wx - ax) * vx + (wy - ay) * vy) / len2 : 0;
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+        const dx = wx - (ax + t * vx);
+        const dy = wy - (ay + t * vy);
+        if (dx * dx + dy * dy <= r2) {
+          this.data[rowOff + gx] = val;
+        }
+      }
+    }
+  }
+
+  public isWalkableRoad(x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height) return false;
+    const gx = Math.floor(x / this.cell);
+    const gy = Math.floor(y / this.cell);
+    if (gx < 0 || gy < 0 || gx >= this.cols || gy >= this.rows) return false;
+    return this.data[gy * this.cols + gx] === 1;
+  }
+
+  public findNearestWalkable(x: number, y: number, maxCells = 48): Vec2 | null {
+    const cx = Math.max(0, Math.min(this.cols - 1, Math.floor(x / this.cell)));
+    const cy = Math.max(0, Math.min(this.rows - 1, Math.floor(y / this.cell)));
+    if (this.data[cy * this.cols + cx] === 1) {
+      return { x: cx * this.cell + this.cell * 0.5, y: cy * this.cell + this.cell * 0.5 };
+    }
+    let bestDistSq = Infinity;
+    let best: Vec2 | null = null;
+    for (let r = 1; r <= maxCells; r++) {
+      const y0 = Math.max(0, cy - r);
+      const y1 = Math.min(this.rows - 1, cy + r);
+      const x0 = Math.max(0, cx - r);
+      const x1 = Math.min(this.cols - 1, cx + r);
+      for (let gx = x0; gx <= x1; gx++) {
+        for (const gy of [y0, y1]) {
+          if (this.data[gy * this.cols + gx] === 1) {
+            const d2 = (gx - cx) * (gx - cx) + (gy - cy) * (gy - cy);
+            if (d2 < bestDistSq) {
+              bestDistSq = d2;
+              best = { x: gx * this.cell + this.cell * 0.5, y: gy * this.cell + this.cell * 0.5 };
+            }
+          }
+        }
+      }
+      for (let gy = y0 + 1; gy < y1; gy++) {
+        for (const gx of [x0, x1]) {
+          if (this.data[gy * this.cols + gx] === 1) {
+            const d2 = (gx - cx) * (gx - cx) + (gy - cy) * (gy - cy);
+            if (d2 < bestDistSq) {
+              bestDistSq = d2;
+              best = { x: gx * this.cell + this.cell * 0.5, y: gy * this.cell + this.cell * 0.5 };
+            }
+          }
+        }
+      }
+      if (best) return best;
+    }
+    return best;
+  }
+}
 
 interface PolylineSampler {
   points: Vec2[];
@@ -222,38 +399,106 @@ function resolveCircleRect(pos: Vec2, r: number, rect: Rect) {
   pos.y += (dy / dist) * push;
 }
 
-// Smooth sliding movement resolver against village colliders, Labe river & map bounds
+function clampAndResolveColliders(pos: Vec2, radius: number, mapData: WorldMapData): Vec2 {
+  const out: Vec2 = { x: pos.x, y: pos.y };
+  for (const rect of mapData.colliders) {
+    resolveCircleRect(out, radius, rect);
+  }
+  const pad = 28;
+  out.x = Math.max(pad, Math.min(mapData.width - pad, out.x));
+  out.y = Math.max(pad, Math.min(mapData.height - pad, out.y));
+
+  // Enforce real diagonal Labe shoreline, allowing stepping onto the wooden Přívoz pier!
+  const d = mapData.ferryDock;
+  const onPierX = Math.abs(out.x - d.x) < 20;
+  const shoreY = getLabeShoreY(mapData, out.x);
+  const minY = onPierX ? d.y - 54 : shoreY + 18;
+  if (out.y < minY) {
+    out.y = minY;
+  }
+  return out;
+}
+
+const TURN_ANGLES_RAD = [
+  (35 * Math.PI) / 180,
+  (-35 * Math.PI) / 180,
+  (55 * Math.PI) / 180,
+  (-55 * Math.PI) / 180,
+];
+
+function rotateVec(dx: number, dy: number, angle: number, scale = 1): Vec2 {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return {
+    x: (dx * c - dy * s) * scale,
+    y: (dx * s + dy * c) * scale,
+  };
+}
+
+// Smooth sliding movement resolver keeping player strictly on roads & paths when walkMask is provided
 export function resolveMove(
   from: Vec2,
   dx: number,
   dy: number,
   radius: number,
-  mapData: WorldMapData
+  mapData: WorldMapData,
+  walkMask?: RoadWalkMask
 ): Vec2 {
-  const next: Vec2 = { x: from.x + dx, y: from.y };
-  for (const rect of mapData.colliders) {
-    resolveCircleRect(next, radius, rect);
-  }
-  next.y = from.y + dy;
-  for (const rect of mapData.colliders) {
-    resolveCircleRect(next, radius, rect);
-  }
+  const stepLen = Math.hypot(dx, dy);
+  if (stepLen < 0.0001) return from;
 
-  // Clamp world edges comfortably
-  const pad = 28;
-  next.x = Math.max(pad, Math.min(mapData.width - pad, next.x));
-  next.y = Math.max(pad, Math.min(mapData.height - pad, next.y));
+  // Classic collider + river check helper (used directly if off-mask or no mask passed)
+  const freeSlide = (): Vec2 => {
+    const next: Vec2 = { x: from.x + dx, y: from.y };
+    for (const rect of mapData.colliders) {
+      resolveCircleRect(next, radius, rect);
+    }
+    next.y = from.y + dy;
+    return clampAndResolveColliders(next, radius, mapData);
+  };
 
-  // Enforce real diagonal Labe shoreline, allowing stepping onto the wooden Přívoz pier!
-  const d = mapData.ferryDock;
-  const onPierX = Math.abs(next.x - d.x) < 20;
-  const shoreY = getLabeShoreY(mapData, next.x);
-  const minY = onPierX ? d.y - 54 : shoreY + 18;
-  if (next.y < minY) {
-    next.y = minY;
+  if (!walkMask) {
+    return freeSlide();
   }
 
-  return next;
+  // Fallback safety: if player somehow starts outside the road mask (e.g. old save),
+  // allow normal collider-checked movement (never freeze!) so they can walk straight back onto a road.
+  if (!walkMask.isWalkableRoad(from.x, from.y)) {
+    return freeSlide();
+  }
+
+  const minProgress = Math.min(0.25, stepLen * 0.12);
+  const tryCandidate = (cx: number, cy: number): Vec2 | null => {
+    const resolved = clampAndResolveColliders({ x: cx, y: cy }, radius, mapData);
+    if (!walkMask.isWalkableRoad(resolved.x, resolved.y)) return null;
+    if (Math.hypot(resolved.x - from.x, resolved.y - from.y) < minProgress) return null;
+    return resolved;
+  };
+
+  // 1. Direct full step
+  const direct = tryCandidate(from.x + dx, from.y + dy);
+  if (direct) return direct;
+
+  // 2. X-axis slide & Y-axis slide
+  if (Math.abs(dx) > 0.01) {
+    const slideX = tryCandidate(from.x + dx, from.y);
+    if (slideX) return slideX;
+  }
+  if (Math.abs(dy) > 0.01) {
+    const slideY = tryCandidate(from.x, from.y + dy);
+    if (slideY) return slideY;
+  }
+
+  // 3. Gentle rotated steering vectors (±35° then ±55°) for silky turning along curved streets
+  for (let i = 0; i < TURN_ANGLES_RAD.length; i++) {
+    const scale = i < 2 ? 0.9 : 0.8;
+    const rv = rotateVec(dx, dy, TURN_ANGLES_RAD[i], scale);
+    const steered = tryCandidate(from.x + rv.x, from.y + rv.y);
+    if (steered) return steered;
+  }
+
+  // Pressed straight into road edge or wall — stay cleanly on the road
+  return from;
 }
 
 interface Cyclist {
@@ -296,6 +541,7 @@ interface SteamPuff {
 }
 
 export class WorldSim {
+  public readonly walkMask: RoadWalkMask;
   private railPath: PolylineSampler;
   private cyclePath: PolylineSampler;
   private stationDist = 0;
@@ -333,6 +579,7 @@ export class WorldSim {
   public time = 0;
 
   constructor(private mapData: WorldMapData) {
+    this.walkMask = new RoadWalkMask(mapData);
     this.railPath = buildMainRailPath(mapData);
     this.cyclePath = buildCyclePath(mapData);
     // Distribute cyclists evenly along the real cycleway length
@@ -502,6 +749,10 @@ export class WorldSim {
       if (s.y < 0) s.y += this.mapData.height;
       if (s.y > this.mapData.height) s.y -= this.mapData.height;
     }
+  }
+
+  public isWalkableRoad(x: number, y: number): boolean {
+    return this.walkMask.isWalkableRoad(x, y);
   }
 
   // River vessels (drawn right after the animated Labe water)
@@ -1126,14 +1377,56 @@ export function drawNpc(
     roundRect(ctx, -6.5, -13 + bob, 13, 9, 2);
     ctx.fill();
   } else if (npc.id === 'hana') {
-    // Lanyard badge
-    ctx.strokeStyle = '#e7b844';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(-4, -20 + bob);
-    ctx.lineTo(0, -13 + bob);
-    ctx.lineTo(4, -20 + bob);
+    // Kastelán Miloš: tailored tweed/dark-brown jacket, cream collar & burgundy bow-tie
+    ctx.fillStyle = '#4e3629';
+    roundRect(ctx, -9.5, -21 + bob, 19, 17, 4.5);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(34, 24, 18, 0.55)';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
+    // Subtle tweed vertical lapel shading
+    ctx.fillStyle = 'rgba(255, 245, 224, 0.08)';
+    ctx.fillRect(-7.5, -20 + bob, 1.4, 14);
+    ctx.fillRect(6.1, -20 + bob, 1.4, 14);
+    // Cream shirt collar V-neck
+    ctx.fillStyle = '#f8f1e0';
+    ctx.beginPath();
+    ctx.moveTo(-4.8, -20.5 + bob);
+    ctx.lineTo(0, -11 + bob);
+    ctx.lineTo(4.8, -20.5 + bob);
+    ctx.closePath();
+    ctx.fill();
+    // Tailored lapels
+    ctx.strokeStyle = '#312018';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-4.8, -20.5 + bob);
+    ctx.lineTo(-1.2, -13 + bob);
+    ctx.moveTo(4.8, -20.5 + bob);
+    ctx.lineTo(1.2, -13 + bob);
+    ctx.stroke();
+    // Subtle burgundy bow-tie / scarf knot
+    ctx.fillStyle = '#881337';
+    ctx.beginPath();
+    ctx.moveTo(0, -18.2 + bob);
+    ctx.lineTo(-3.4, -19.6 + bob);
+    ctx.lineTo(-3.4, -16.8 + bob);
+    ctx.closePath();
+    ctx.moveTo(0, -18.2 + bob);
+    ctx.lineTo(3.4, -19.6 + bob);
+    ctx.lineTo(3.4, -16.8 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#6b0f2a';
+    ctx.beginPath();
+    ctx.arc(0, -18.2 + bob, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+    // Brass buttons
+    ctx.fillStyle = '#e7b844';
+    ctx.beginPath();
+    ctx.arc(0, -10.2 + bob, 1.05, 0, Math.PI * 2);
+    ctx.arc(0, -6.8 + bob, 1.05, 0, Math.PI * 2);
+    ctx.fill();
   } else if (npc.id === 'mirek') {
     // Jiskra tracksuit stripe
     ctx.fillStyle = '#f8f6f0';
@@ -1214,6 +1507,26 @@ export function drawNpc(
   ctx.beginPath();
   ctx.arc(0, -30.5 + bob, 8.2, Math.PI, Math.PI * 2);
   ctx.fill();
+  if (npc.id === 'hana') {
+    // Kastelán Miloš: neat short side-parted hair with clean temples
+    ctx.fillStyle = npc.hairColor;
+    ctx.beginPath();
+    ctx.arc(0, -31.2 + bob, 8.4, Math.PI * 1.02, Math.PI * 1.98);
+    ctx.fill();
+    ctx.fillRect(-8.1, -31.2 + bob, 2.2, 4.2);
+    ctx.fillRect(5.9, -31.2 + bob, 2.2, 4.2);
+    // Subtle silver temple highlights
+    ctx.fillStyle = '#a1a1aa';
+    ctx.fillRect(-7.8, -28.8 + bob, 1.4, 2.2);
+    ctx.fillRect(6.4, -28.8 + bob, 1.4, 2.2);
+    // Crisp side part
+    ctx.strokeStyle = '#3f3f46';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(-2.8, -36.5 + bob);
+    ctx.lineTo(-1.2, -31.5 + bob);
+    ctx.stroke();
+  }
   if (npc.id === 'jana') {
     // Soft teacher side bun hair silhouette
     ctx.fillStyle = npc.hairColor;

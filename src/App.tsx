@@ -39,7 +39,7 @@ import { MiniGameHost } from './components/minigames/MiniGameHost';
 import { EndingModal } from './components/EndingModal';
 
 const SAVE_KEY = 'velke-brezno-save-v1';
-const CURRENT_MAP_VERSION = 5;
+const CURRENT_MAP_VERSION = 6;
 type SavedGamePayload = GameState & { mapVersion?: number };
 const SIDE_QUESTS: QuestId[] = [
   'q_babicka',
@@ -462,7 +462,7 @@ export default function App() {
         window.setTimeout(() => {
           pushToast(
             'Finále odemčeno: Obecní rozhlas!',
-            'Splnili jste 6 úkolů — zajeďte na Obecní úřad (Děčínská 211) za paní tajemnicí.',
+            'Splnili jste 6 úkolů — zajeďte na Obecní úřad (Děčínská 211) za starostkou Zuzanou.',
             '🎙️',
             'quest',
           );
@@ -666,7 +666,7 @@ export default function App() {
           nextActive = 'q_slavnost';
           pushToast(
             `Odvysíláno: ${RADIO_VARIANTS[chosen].title}`,
-            'Doručte březenskou kroniku kastelánce Haně na zámek!',
+            'Doručte březenskou kroniku kastelánovi Milošovi na zámek!',
             '🎙️',
             'quest',
           );
@@ -680,7 +680,7 @@ export default function App() {
           nextActive = 'q_skola1';
           pushToast(
             'Školní zvonek seřízen!',
-            'Vraťte se za panem školníkem Karlem na ZŠ Školní 87.',
+            'Vraťte se za ředitelem Standou na ZŠ Školní 87.',
             '🔔',
             'quest',
           );
@@ -694,7 +694,7 @@ export default function App() {
           nextActive = 'q_jidelna';
           pushToast(
             'Všichni žáci obslouženi!',
-            'Vraťte se za paní kuchařkou Jarkou u Školní jídelny.',
+            'Vraťte se za paní Dominikou u Školní jídelny.',
             '🍲',
             'quest',
           );
@@ -708,7 +708,7 @@ export default function App() {
           nextActive = 'q_skola2';
           pushToast(
             'Tabule bez jediné chyby!',
-            'Vraťte se za paní učitelkou Janou na Starou národní školu.',
+            'Vraťte se za paní učitelkou Ivanou na Starou národní školu.',
             '🧑‍🏫',
             'quest',
           );
@@ -722,7 +722,7 @@ export default function App() {
           nextActive = 'q_skolka';
           pushToast(
             'Třída Berušek uklizena!',
-            'Vraťte se za paní učitelkou Luckou do MŠ Alej sportovců 286.',
+            'Vraťte se za paní ředitelkou Pavlou do MŠ Alej sportovců 286.',
             '🐞',
             'quest',
           );
@@ -821,6 +821,7 @@ export default function App() {
           onDiscoverLandmark={handleDiscoverLandmark}
           onRingBell={handleRingBell}
           onToggleBike={handleToggleBike}
+          onPinQuest={handlePinQuest}
           paused={isPaused}
           teleportTarget={teleportTarget}
           bellTriggerNonce={bellTriggerNonce}

@@ -10,6 +10,7 @@ import {
 } from '../types/game';
 import { COLLECTIBLES, HEROES, LANDMARKS, NPCS, QUESTS } from '../data/worldContent';
 import { soundEngine } from '../audio/soundEngine';
+import { CharacterAvatar } from './CharacterAvatar';
 import { WorldRenderer } from '../engine/worldRenderer';
 import {
   drawClickTarget,
@@ -21,6 +22,7 @@ import {
   resolveMove,
   WorldSim,
 } from '../engine/entities';
+import type { QuestStatus } from '../types/game';
 
 export interface GameCanvasProps {
   mapData: WorldMapData;
@@ -31,6 +33,7 @@ export interface GameCanvasProps {
   onDiscoverLandmark: (landmarkId: LandmarkId) => void;
   onRingBell: (hitNpcIds: NpcId[]) => void;
   onToggleBike: () => void;
+  onPinQuest?: (questId: QuestId) => void;
   paused: boolean;
   teleportTarget?: { pos: Vec2; nonce: number } | null;
   bellTriggerNonce?: number;
@@ -53,10 +56,36 @@ interface CompassState {
   distMeters: number;
 }
 
-const INTERACT_NPC_DIST = 96;
+const INTERACT_NPC_DIST = 145;
 const INTERACT_COLLECT_DIST = 72;
 const DISCOVER_DIST = 190;
 const BELL_RANGE = 215;
+const NPC_TAP_RADIUS = 58;
+
+const QUEST_STATUS_BADGES: Record<
+  QuestStatus,
+  { label: string; bg: string; border: string; color: string }
+> = {
+  available: { label: 'K dispozici', bg: '#fef3c7', border: '#d97706', color: '#92400e' },
+  active: { label: 'Aktivní', bg: '#e0f2fe', border: '#0284c7', color: '#075985' },
+  ready: { label: 'K odevzdání', bg: '#ccfbf1', border: '#0d9488', color: '#115e59' },
+  completed: { label: 'Splněno', bg: '#dcfce7', border: '#16a34a', color: '#166534' },
+  locked: { label: 'Zamčeno', bg: '#f1f5f9', border: '#94a3b8', color: '#475569' },
+};
+
+function findQuestIdForNpc(npcId: NpcId, gs: GameState): QuestId | null {
+  const allIds = Object.keys(QUESTS) as QuestId[];
+  // Prefer finale delivery banner on Kastelán Miloš when kronika is carried
+  if (npcId === 'hana' && gs.inventory.includes('kronika') && gs.quests.q_slavnost?.status !== 'completed') {
+    return 'q_slavnost';
+  }
+  const given = allIds.find((qId) => QUESTS[qId].giver === npcId);
+  if (given) return given;
+  // Support helper NPCs who host a quest target (zdena -> q_babicka, tomas -> q_jiskra)
+  const landmarkId = NPCS[npcId].landmarkId;
+  const targeted = allIds.find((qId) => QUESTS[qId].targetLandmarkId === landmarkId);
+  return targeted ?? null;
+}
 
 const JOY_SIZE = 114;
 const JOY_KNOB_SIZE = 48;
@@ -81,6 +110,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onDiscoverLandmark,
   onRingBell,
   onToggleBike,
+  onPinQuest,
   paused,
   teleportTarget,
   bellTriggerNonce,
@@ -191,6 +221,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     onDiscoverLandmark,
     onRingBell,
     onToggleBike,
+    onPinQuest,
   });
   propsRef.current = {
     mapData,
@@ -204,6 +235,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     onDiscoverLandmark,
     onRingBell,
     onToggleBike,
+    onPinQuest,
   };
 
   // Sync discovered set when React adds landmarks (or resets on new game)
@@ -227,8 +259,21 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   // Minimal React overlay states updated cleanly only when changed
   const [prompt, setPrompt] = useState<PromptState | null>(null);
   const [compass, setCompass] = useState<CompassState | null>(null);
+  const [npcPreviewId, setNpcPreviewId] = useState<NpcId | null>(null);
+  const [previewInRange, setPreviewInRange] = useState(false);
+  const [localPinnedNpcId, setLocalPinnedNpcId] = useState<NpcId | null>(null);
+  const npcPreviewIdRef = useRef<NpcId | null>(null);
+  npcPreviewIdRef.current = npcPreviewId;
+  const previewInRangeRef = useRef<boolean>(false);
+  const localPinnedNpcIdRef = useRef<NpcId | null>(null);
+  localPinnedNpcIdRef.current = localPinnedNpcId;
   const lastPromptKeyRef = useRef<string>('');
   const lastCompassTimeRef = useRef<number>(0);
+
+  // Clear local fallback compass pin whenever parent updates activeQuestId
+  useEffect(() => {
+    setLocalPinnedNpcId(null);
+  }, [gameState.activeQuestId]);
 
   // Trigger bell ring action (shared by `F` key and HUD bell button)
   const performBellRing = () => {
@@ -335,6 +380,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
       if (e.repeat) return;
 
+      if (k === 'escape' && npcPreviewIdRef.current) {
+        setNpcPreviewId(null);
+        return;
+      }
+
       if (k === 'e' || k === ' ' || k === 'enter') {
         const nearest = findNearestInteractable(
           playerPosRef.current,
@@ -390,6 +440,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       clickTargetRef.current = null;
       activePointersRef.current.clear();
       pinchRef.current = null;
+      setNpcPreviewId(null);
     }
   }, [paused, gameState.phase, isTouchMode]);
 
@@ -501,7 +552,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             vx * speed * moveMag * dt,
             vy * speed * moveMag * dt,
             13,
-            md
+            md,
+            sim.walkMask
           );
         } else if (clickTargetRef.current) {
           const ct = clickTargetRef.current;
@@ -528,7 +580,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             playerDirRef.current = { x: nx, y: ny };
             const step = Math.min(dist, speed * dt);
             const prev = playerPosRef.current;
-            const moved = resolveMove(prev, nx * step, ny * step, 13, md);
+            const moved = resolveMove(prev, nx * step, ny * step, 13, md, sim.walkMask);
             // If stuck against a wall for a tick, gently abort click target
             if (Math.hypot(moved.x - prev.x, moved.y - prev.y) < step * 0.12 && dist > 18) {
               clickTargetRef.current = null;
@@ -615,6 +667,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         setPrompt(nearest);
       }
 
+      // Keep NPC preview banner "Mluvit" state in sync with live player distance
+      if (npcPreviewIdRef.current) {
+        const pNpc = npcs[npcPreviewIdRef.current];
+        const inRange =
+          Boolean(pNpc) &&
+          Math.hypot(playerPosRef.current.x - pNpc.x, playerPosRef.current.y - pNpc.y) <=
+            INTERACT_NPC_DIST;
+        if (inRange !== previewInRangeRef.current) {
+          previewInRangeRef.current = inRange;
+          setPreviewInRange(inRange);
+        }
+      }
+
       // Edge compass update (~10 Hz)
       if (ts - lastCompassTimeRef.current > 110) {
         lastCompassTimeRef.current = ts;
@@ -629,7 +694,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               vw,
               vh,
               zoom,
-              isTouchModeRef.current
+              isTouchModeRef.current,
+              localPinnedNpcIdRef.current
             )
           );
         } else {
@@ -772,7 +838,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     if (activePointersRef.current.size > 2) return;
     if (paused || gameState.phase !== 'playing') return;
 
-    // Single tap/click only interacts if already in reach (movement is strictly joystick / WASD)
+    // Single tap/click on NPC: instant dialogue if nearby (<= INTERACT_NPC_DIST),
+    // otherwise instant NPC Quest Banner (zero hold, zero delay; click-to-walk stays disabled!)
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -781,15 +848,30 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     const wx = camRef.current.x + (sx - vw / 2) / zoom;
     const wy = camRef.current.y + (sy - vh / 2) / zoom;
 
+    let hitNpc: NpcId | null = null;
+    let bestHitDist = Infinity;
     for (const id of Object.keys(npcPositions) as NpcId[]) {
       const np = npcPositions[id];
-      if (Math.hypot(wx - np.x, wy - (np.y - 16)) <= 44) {
-        if (Math.hypot(playerPosRef.current.x - np.x, playerPosRef.current.y - np.y) <= INTERACT_NPC_DIST) {
-          soundEngine.playClick();
-          onInteractNpc(id);
-        }
-        return;
+      const hitDist = Math.hypot(wx - np.x, wy - (np.y - 16));
+      if (hitDist <= NPC_TAP_RADIUS && hitDist < bestHitDist) {
+        bestHitDist = hitDist;
+        hitNpc = id;
       }
+    }
+
+    if (hitNpc) {
+      const np = npcPositions[hitNpc];
+      const playerDist = Math.hypot(playerPosRef.current.x - np.x, playerPosRef.current.y - np.y);
+      soundEngine.playClick();
+      if (playerDist <= INTERACT_NPC_DIST) {
+        setNpcPreviewId(null);
+        onInteractNpc(hitNpc);
+      } else {
+        previewInRangeRef.current = false;
+        setPreviewInRange(false);
+        setNpcPreviewId(hitNpc);
+      }
+      return;
     }
 
     for (const col of COLLECTIBLES) {
@@ -800,10 +882,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           INTERACT_COLLECT_DIST
         ) {
           soundEngine.playClick();
+          setNpcPreviewId(null);
           onCollectItem(col.id);
         }
         return;
       }
+    }
+
+    // Tapping anywhere else closes any open NPC preview banner cleanly
+    if (npcPreviewIdRef.current) {
+      setNpcPreviewId(null);
     }
   };
 
@@ -1001,8 +1089,208 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         </div>
       )}
 
+      {/* Instant NPC Quest Banner when tapping a distant NPC */}
+      {(() => {
+        if (!npcPreviewId || paused || gameState.phase !== 'playing') return null;
+        const npc = NPCS[npcPreviewId];
+        const lm = LANDMARKS[npc.landmarkId];
+        const qId = findQuestIdForNpc(npcPreviewId, gameState);
+        const quest = qId ? QUESTS[qId] : null;
+        const qStatus: QuestStatus | null = qId ? (gameState.quests[qId]?.status ?? null) : null;
+        const badgeStyle = qStatus ? QUEST_STATUS_BADGES[qStatus] : null;
+        const npPos = npcPositions[npcPreviewId];
+        const liveDistMeters = Math.max(
+          1,
+          Math.round(Math.hypot(npPos.x - playerPosRef.current.x, npPos.y - playerPosRef.current.y) / 6)
+        );
+        return (
+          <div
+            onPointerDown={stopControlEvent}
+            role="dialog"
+            aria-label={npc.name}
+            style={{
+              position: 'absolute',
+              left: '50%',
+              bottom: isTouchMode ? 'max(158px, calc(env(safe-area-inset-bottom) + 158px))' : 24,
+              transform: 'translateX(-50%)',
+              width: 'min(390px, calc(100% - 28px))',
+              background: 'rgba(255, 250, 236, 0.97)',
+              border: '2px solid #b97d22',
+              borderRadius: 18,
+              boxShadow: '0 14px 36px rgba(36, 28, 16, 0.28)',
+              padding: '12px 14px',
+              color: '#2d2418',
+              fontFamily: '"Plus Jakarta Sans", sans-serif',
+              zIndex: 18,
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 11 }}>
+              <div style={{ flexShrink: 0 }}>
+                <CharacterAvatar
+                  src={npc.portrait}
+                  name={npc.name}
+                  size={52}
+                  fallbackColor={npc.shirtColor}
+                  hairColor={npc.hairColor}
+                  hatColor={npc.hatColor}
+                  ring="enamel"
+                />
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: 15,
+                        fontWeight: 800,
+                        lineHeight: 1.2,
+                        color: '#241c15',
+                      }}
+                    >
+                      {npc.name}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#6b5740', fontWeight: 600, marginTop: 2 }}>
+                      {lm?.icon} {npc.role}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Zavřít"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setNpcPreviewId(null);
+                    }}
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: '50%',
+                      border: '1.5px solid rgba(130, 96, 52, 0.35)',
+                      background: 'rgba(255, 255, 255, 0.85)',
+                      color: '#5a4630',
+                      fontSize: 16,
+                      fontWeight: 800,
+                      lineHeight: 1,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 0,
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+
+                {quest && (
+                  <div
+                    style={{
+                      marginTop: 8,
+                      padding: '8px 10px',
+                      borderRadius: 12,
+                      background: 'rgba(244, 234, 210, 0.72)',
+                      border: '1px solid rgba(168, 128, 66, 0.28)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 12.5, fontWeight: 800, color: '#2d2418' }}>
+                        {quest.title}
+                      </span>
+                      {badgeStyle && (
+                        <span
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: 800,
+                            padding: '2px 7px',
+                            borderRadius: 999,
+                            background: badgeStyle.bg,
+                            border: `1px solid ${badgeStyle.border}`,
+                            color: badgeStyle.color,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {badgeStyle.label}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#4d3e2d', marginTop: 4, lineHeight: 1.35 }}>
+                      {quest.summary}
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 9 }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 700, color: '#7d623c' }}>
+                    📍 {previewInRange ? 'Jsi na dosah' : `${liveDistMeters} m odsud`}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {previewInRange ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          const targetId = npcPreviewId;
+                          setNpcPreviewId(null);
+                          onInteractNpc(targetId);
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          padding: '7px 13px',
+                          borderRadius: 999,
+                          border: '2px solid #22543d',
+                          background: '#2d6b4e',
+                          color: '#fffdf4',
+                          fontSize: 12.5,
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        💬 Mluvit
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          if (qId && onPinQuest) {
+                            onPinQuest(qId);
+                          } else {
+                            setLocalPinnedNpcId(npcPreviewId);
+                          }
+                          setNpcPreviewId(null);
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          padding: '7px 13px',
+                          borderRadius: 999,
+                          border: '2px solid #9c6614',
+                          background: 'linear-gradient(180deg, #ffd76a 0%, #eab02a 100%)',
+                          color: '#2d1e06',
+                          fontSize: 12.5,
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          boxShadow: '0 3px 10px rgba(180, 120, 20, 0.25)',
+                        }}
+                      >
+                        🧭 Navigovat
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Desktop: Classic Sleek Contextual [E] Interaction Pill */}
-      {!isTouchMode && prompt && !paused && gameState.phase === 'playing' && (
+      {!isTouchMode && prompt && !npcPreviewId && !paused && gameState.phase === 'playing' && (
         <button
           type="button"
           onClick={() => triggerInteract(prompt)}
@@ -1393,37 +1681,45 @@ function computeEdgeCompass(
   viewW: number,
   viewH: number,
   zoom: number,
-  isTouchMode: boolean
+  isTouchMode: boolean,
+  localPinnedNpcId: NpcId | null
 ): CompassState | null {
   let targetPos: Vec2 | null = null;
   let label = '';
   let icon = '⭐';
 
-  // Prefer explicit activeQuestId
-  const activeQ = gs.activeQuestId ? QUESTS[gs.activeQuestId] : null;
-  if (activeQ && gs.quests[activeQ.id]?.status !== 'completed') {
-    const st = gs.quests[activeQ.id].status;
-    if (st === 'active' && activeQ.targetLandmarkId) {
-      const lm = LANDMARKS[activeQ.targetLandmarkId];
-      targetPos = mapData.anchors[activeQ.targetLandmarkId].interactPos;
-      label = lm.shortName;
-      icon = lm.icon;
-    } else {
-      targetPos = npcPositions[activeQ.giver];
-      label = NPCS[activeQ.giver].name;
-      icon = LANDMARKS[activeQ.landmarkId].icon;
-    }
+  if (localPinnedNpcId && npcPositions[localPinnedNpcId]) {
+    const npc = NPCS[localPinnedNpcId];
+    targetPos = npcPositions[localPinnedNpcId];
+    label = npc.name;
+    icon = LANDMARKS[npc.landmarkId].icon;
   } else {
-    // Fallback to next ready or available quest giver
-    const order = Object.keys(QUESTS) as QuestId[];
-    const nextQ =
-      order.find((id) => gs.quests[id]?.status === 'ready') ??
-      order.find((id) => gs.quests[id]?.status === 'available');
-    if (nextQ) {
-      const q = QUESTS[nextQ];
-      targetPos = npcPositions[q.giver];
-      label = NPCS[q.giver].name;
-      icon = LANDMARKS[q.landmarkId].icon;
+    // Prefer explicit activeQuestId
+    const activeQ = gs.activeQuestId ? QUESTS[gs.activeQuestId] : null;
+    if (activeQ && gs.quests[activeQ.id]?.status !== 'completed') {
+      const st = gs.quests[activeQ.id].status;
+      if (st === 'active' && activeQ.targetLandmarkId) {
+        const lm = LANDMARKS[activeQ.targetLandmarkId];
+        targetPos = mapData.anchors[activeQ.targetLandmarkId].interactPos;
+        label = lm.shortName;
+        icon = lm.icon;
+      } else {
+        targetPos = npcPositions[activeQ.giver];
+        label = NPCS[activeQ.giver].name;
+        icon = LANDMARKS[activeQ.landmarkId].icon;
+      }
+    } else {
+      // Fallback to next ready or available quest giver
+      const order = Object.keys(QUESTS) as QuestId[];
+      const nextQ =
+        order.find((id) => gs.quests[id]?.status === 'ready') ??
+        order.find((id) => gs.quests[id]?.status === 'available');
+      if (nextQ) {
+        const q = QUESTS[nextQ];
+        targetPos = npcPositions[q.giver];
+        label = NPCS[q.giver].name;
+        icon = LANDMARKS[q.landmarkId].icon;
+      }
     }
   }
 

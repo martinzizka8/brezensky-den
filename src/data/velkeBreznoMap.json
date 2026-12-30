@@ -2,7 +2,7 @@
   "source": "osm",
   "width": 2400,
   "height": 2419,
-  "fetchedAt": "2026-12-30T21:24:05.922Z",
+  "fetchedAt": "2026-12-30T21:45:29.342Z",
   "bounds": {
     "minLat": 50.6606,
     "maxLat": 50.6698,
@@ -19062,6 +19062,202 @@
         {
           "x": 687,
           "y": 1205
+        }
+      ]
+    },
+    {
+      "id": "access-zamek",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 626,
+          "y": 2011
+        },
+        {
+          "x": 597,
+          "y": 2003
+        }
+      ]
+    },
+    {
+      "id": "access-pivovar",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 683,
+          "y": 1213
+        },
+        {
+          "x": 704,
+          "y": 1222
+        }
+      ]
+    },
+    {
+      "id": "access-babicka",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 924,
+          "y": 1895
+        },
+        {
+          "x": 925,
+          "y": 1918
+        }
+      ]
+    },
+    {
+      "id": "access-coop",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 1144,
+          "y": 1578
+        },
+        {
+          "x": 1117,
+          "y": 1576
+        }
+      ]
+    },
+    {
+      "id": "access-urad",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 1294,
+          "y": 1633
+        },
+        {
+          "x": 1277,
+          "y": 1575
+        }
+      ]
+    },
+    {
+      "id": "access-tivoli",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 1504,
+          "y": 1041
+        },
+        {
+          "x": 1460,
+          "y": 1039
+        }
+      ]
+    },
+    {
+      "id": "access-jiskra",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 1538,
+          "y": 866
+        },
+        {
+          "x": 1582,
+          "y": 892
+        }
+      ]
+    },
+    {
+      "id": "access-ropik",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 1101,
+          "y": 696
+        },
+        {
+          "x": 1019,
+          "y": 657
+        }
+      ]
+    },
+    {
+      "id": "access-skola1",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 1072,
+          "y": 1911
+        },
+        {
+          "x": 1057,
+          "y": 1911
+        }
+      ]
+    },
+    {
+      "id": "access-skolka",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 1157,
+          "y": 1252
+        },
+        {
+          "x": 1212,
+          "y": 1323
+        }
+      ]
+    },
+    {
+      "id": "access-col-tacek",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 796,
+          "y": 997
+        },
+        {
+          "x": 792,
+          "y": 1062
+        }
+      ]
+    },
+    {
+      "id": "access-col-zalud",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 760,
+          "y": 2086
+        },
+        {
+          "x": 757,
+          "y": 2073
+        }
+      ]
+    },
+    {
+      "id": "access-col-jizdenka",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 1694,
+          "y": 1426
+        },
+        {
+          "x": 1683,
+          "y": 1384
+        }
+      ]
+    },
+    {
+      "id": "bridge-landmark:pivovar-0",
+      "kind": "footway",
+      "points": [
+        {
+          "x": 674,
+          "y": 1258
+        },
+        {
+          "x": 704,
+          "y": 1222
         }
       ]
     }

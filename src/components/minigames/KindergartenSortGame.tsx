@@ -99,7 +99,7 @@ export const KindergartenSortGame: React.FC<KindergartenSortGameProps> = ({
   const [shakeBox, setShakeBox] = useState<BoxId | null>(null);
   const [status, setStatus] = useState<'idle' | 'error' | 'success'>('idle');
   const [feedback, setFeedback] = useState(
-    'Paní učitelka Lucka: „Berušky právě běžely na zahradu a nechaly tu veselý nepořádek. Klikni na správnou krabici!“',
+    'Paní ředitelka Pavla: „Berušky právě běžely na zahradu a nechaly tu veselý nepořádek. Klikni na správnou krabici!“',
   );
 
   const shakeTimerRef = useRef<number | null>(null);
@@ -133,7 +133,7 @@ export const KindergartenSortGame: React.FC<KindergartenSortGameProps> = ({
         soundEngine.playQuestDone();
         setStatus('success');
         setFeedback(
-          'Paní učitelka Lucka tleská: „Třída Berušek se leskne jak sluníčko! Tady máš zasloužené razítko!“',
+          'Paní ředitelka Pavla tleská: „Třída Berušek se leskne jak sluníčko! Tady máš zasloužené razítko!“',
         );
         winTimerRef.current = window.setTimeout(() => onComplete(), 1000);
         return;

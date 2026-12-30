@@ -51,22 +51,22 @@ const META: Record<MiniGameId, { title: string; subtitle: string; icon: string }
   },
   schoolbell: {
     title: 'Seřiď školní zvonek',
-    subtitle: 'ZŠ Školní 87 — školnický rozvaděč pana Karla',
+    subtitle: 'ZŠ Školní 87 — školní rozvaděč ředitele Standy',
     icon: '🔔',
   },
   canteen: {
     title: 'Výdej u okénka',
-    subtitle: 'ZŠ Školní 228 — školní jídelna paní kuchařky Jarky',
+    subtitle: 'ZŠ Školní 228 — školní jídelna paní Dominiky',
     icon: '🍲',
   },
   chalkboard: {
     title: 'Zelená tabule na Staré národní',
-    subtitle: 'Školní 228 — doplňování i / y s paní učitelkou Janou',
+    subtitle: 'Školní 228 — doplňování i / y s paní učitelkou Ivanou',
     icon: '🧑‍🏫',
   },
   kindergarten: {
     title: 'Uklidit třídu Berušek',
-    subtitle: 'MŠ Alej sportovců 286 — pořádek s paní učitelkou Luckou',
+    subtitle: 'MŠ Alej sportovců 286 — pořádek s paní ředitelkou Pavlou',
     icon: '🐞',
   },
   radio: {

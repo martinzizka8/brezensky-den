@@ -58,7 +58,7 @@ export const ChalkboardGame: React.FC<ChalkboardGameProps> = ({ onComplete, onCa
   const [wrongChoice, setWrongChoice] = useState<ChalkLetter | null>(null);
   const [status, setStatus] = useState<'idle' | 'error' | 'cheer' | 'done'>('idle');
   const [feedback, setFeedback] = useState(
-    'Paní učitelka Jana: „Vezmi si křídu a doplň správné i nebo y na naši starou zelenou tabuli!“',
+    'Paní učitelka Ivana: „Vezmi si křídu a doplň správné i nebo y na naši starou zelenou tabuli!“',
   );
   const [shakeNonce, setShakeNonce] = useState(0);
 
@@ -91,14 +91,14 @@ export const ChalkboardGame: React.FC<ChalkboardGameProps> = ({ onComplete, onCa
         soundEngine.playQuestDone();
         setStatus('done');
         setFeedback(
-          'Paní učitelka Jana tleská: „Jednička s hvězdičkou! Tady máš bílou křídu ze Staré národní do batohu!“',
+          'Paní učitelka Ivana tleská: „Jednička s hvězdičkou! Tady máš bílou křídu ze Staré národní do batohu!“',
         );
         timerRef.current = window.setTimeout(() => onComplete(), 1150);
         return;
       }
 
       setStatus('cheer');
-      setFeedback(`Paní učitelka Jana: „${activeSentence.praise}“`);
+      setFeedback(`Paní učitelka Ivana: „${activeSentence.praise}“`);
       timerRef.current = window.setTimeout(() => {
         setCurrentIdx((idx) => Math.min(idx + 1, SENTENCES.length - 1));
         setStatus('idle');
@@ -111,7 +111,7 @@ export const ChalkboardGame: React.FC<ChalkboardGameProps> = ({ onComplete, onCa
     setWrongChoice(letter);
     setShakeNonce((n) => n + 1);
     setStatus('error');
-    setFeedback(`Jana se usmívá: „Ještě jednou se podívej — nápověda: ${activeSentence.hint}“`);
+    setFeedback(`Ivana se usmívá: „Ještě jednou se podívej — nápověda: ${activeSentence.hint}“`);
   };
 
   return (

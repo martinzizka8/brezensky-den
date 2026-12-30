@@ -231,12 +231,12 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   hana: {
     id: 'hana',
-    name: 'Kastelánka paní Hana',
-    role: 'Strážkyně Státního zámku & pořadatelka slavnosti',
+    name: 'Kastelán Miloš',
+    role: 'Kastelán Státního zámku Velké Březno',
     landmarkId: 'zamek',
-    portrait: `${ASSET_BASE}portrait-hana.jpg`,
-    shirtColor: '#7e22ce',
-    hairColor: '#4b3621',
+    portrait: 'svg:milos',
+    shirtColor: '#4b5563',
+    hairColor: '#52525b',
     greetingLines: [
       'Vítejte na zámku! Dnes nás čeká sraz veteránů O pohár hraběte Chotka.',
       'Kdyby jen Ferdinand nevyrazil na soukromou procházku bez dovolení…',
@@ -249,8 +249,8 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   franta: {
     id: 'franta',
-    name: 'Strojvůdce Franta',
-    role: 'Náčelník trati & řidič Hurvínka M131',
+    name: 'Strojvůdce Radek',
+    role: 'Zubrnická museální železnice T3',
     landmarkId: 'nadrazi',
     portrait: `${ASSET_BASE}portrait-franta.jpg`,
     shirtColor: '#1d4ed8',
@@ -268,8 +268,8 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   pepa: {
     id: 'pepa',
-    name: 'Převozník Pepa',
-    role: 'Kapitán přívozu Velké Březno–Povrly',
+    name: 'Převozník Tomáš',
+    role: 'Převozník (Velké Březno – Povrly)',
     landmarkId: 'privoz',
     portrait: `${ASSET_BASE}portrait-pepa.jpg`,
     shirtColor: '#0369a1',
@@ -307,13 +307,13 @@ export const NPCS: Record<NpcId, NpcDef> = {
   mirek: {
     id: 'mirek',
     name: 'Trenér Mirek',
-    role: 'Kouč FK Jiskra Velké Březno',
+    role: 'Trenér FK Jiskra Velké Březno',
     landmarkId: 'jiskra',
     portrait: `${ASSET_BASE}portrait-mirek.jpg`,
     shirtColor: '#15803d',
     hairColor: '#374151',
     greetingLines: [
-      'Čau, posilo! V neděli hrajem derby a klukům to dneska lítá všude možně.',
+      'Čau, posilo! V neděli hrajem derby a předseda David už chystá celej areál.',
       'Jeden odkop nám dokonce opustil katastr. Doslova!',
     ],
     bellReactions: [
@@ -324,8 +324,8 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   tomas: {
     id: 'tomas',
-    name: 'Badatel Tomáš',
-    role: 'Strážce bunkru Řopík vz. 37 ve Valtířově',
+    name: 'Průvodce Honza',
+    role: 'Průvodce muzea Řopík vz. 37',
     landmarkId: 'ropik',
     portrait: `${ASSET_BASE}portrait-tomas.jpg`,
     shirtColor: '#4b5563',
@@ -343,8 +343,8 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   tajemnice: {
     id: 'tajemnice',
-    name: 'Paní tajemnice',
-    role: 'Hlas obecního úřadu & strážkyně mikrofonu',
+    name: 'Starostka Zuzana',
+    role: 'Starostka obce Velké Březno',
     landmarkId: 'urad',
     portrait: `${ASSET_BASE}portrait-tajemnice.jpg`,
     shirtColor: '#4338ca',
@@ -361,27 +361,27 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   karel: {
     id: 'karel',
-    name: 'Pan školník Karel',
-    role: 'Školník ZŠ Školní 87',
+    name: 'Ředitel Standa',
+    role: 'Ředitel ZŠ Velké Březno (Školní 87)',
     landmarkId: 'skola1',
     portrait: 'svg:karel',
     shirtColor: '#2563eb',
     hairColor: '#6b7280',
     hatColor: '#1e3a8a',
     greetingLines: [
-      'Nazdar! Tady na Školní 87 drží všechno pohromadě šroubovák, lepicí páska a dobrá nálada.',
+      'Nazdar! Tady na Školní 87 drží všechno pohromadě dobrá nálada, organizace — a občas i ten šroubovák.',
       'Jenže dneska si z nás školní zvonek dělá legraci — cinká si, jak chce!',
     ],
     bellReactions: [
       'Cinkej si, ale o hodině ne!',
       'Počkej, to je lepší zvuk než ta moje splašená ústředna!',
-      'Žádný driftování po schodech, zrovna jsem vytřel chodbu!',
+      'Žádný driftování po schodech, zrovna se vytírala chodba!',
     ],
   },
   jarka: {
     id: 'jarka',
-    name: 'Paní kuchařka Jarka',
-    role: 'Vedoucí školní jídelny (u ZŠ Školní 87)',
+    name: 'Paní Dominika',
+    role: 'Vedoucí školní jídelny',
     landmarkId: 'jidelna',
     portrait: 'svg:jarka',
     shirtColor: '#f8fafc',
@@ -399,7 +399,7 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   jana: {
     id: 'jana',
-    name: 'Paní učitelka Jana',
+    name: 'Paní učitelka Ivana',
     role: 'Učitelka 1. stupně (Stará národní)',
     landmarkId: 'skola2',
     portrait: 'svg:jana',
@@ -417,8 +417,8 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   lucka: {
     id: 'lucka',
-    name: 'Paní učitelka Lucka',
-    role: 'Učitelka MŠ (třída Berušek)',
+    name: 'Paní ředitelka Pavla',
+    role: 'Ředitelka MŠ (třída Berušek)',
     landmarkId: 'skolka',
     portrait: 'svg:lucka',
     shirtColor: '#e11d48',
@@ -470,19 +470,19 @@ export const ITEMS: Record<InventoryItemId, InventoryItemDef> = {
     id: 'vip_paska',
     name: 'VIP páska na veterány',
     icon: '🎗️',
-    description: 'Propustka na sraz O pohár hraběte Chotka od kastelánky Hany.',
+    description: 'Propustka na sraz O pohár hraběte Chotka od kastelána Miloše.',
   },
   pametni_jizdenka: {
     id: 'pametni_jizdenka',
     name: 'Pamětní jízdenka ZMŽ',
     icon: '🎫',
-    description: 'Speciální jízdenka pro trať T3 do Zubrnic od strojvůdce Franty.',
+    description: 'Speciální jízdenka pro trať T3 do Zubrnic od strojvůdce Radka.',
   },
   plavcik_prukaz: {
     id: 'plavcik_prukaz',
     name: 'Průkaz pomocného plavčíka',
     icon: '⚓',
-    description: 'Podepsáno převozníkem Pepou. Platí na Labe i rozbouřenou louži.',
+    description: 'Podepsáno převozníkem Tomášem. Platí na Labe i rozbouřenou louži.',
   },
   cedule_cibich: {
     id: 'cedule_cibich',
@@ -512,19 +512,19 @@ export const ITEMS: Record<InventoryItemId, InventoryItemDef> = {
     id: 'klic_skolnik',
     name: 'Náhradní klíč od školní ústředny',
     icon: '🔑',
-    description: 'Památeční přívěsek od pana školníka Karla. Prý odemkne i tajemství přestávky.',
+    description: 'Památeční přívěsek od ředitele Standy. Prý odemkne i tajemství přestávky.',
   },
   buchticky: {
     id: 'buchticky',
     name: 'Teplé buchtičky se šodó',
     icon: '🥐',
-    description: 'Krabička voňavého štěstí od paní kuchařky Jarky z jídelny u ZŠ Školní 87.',
+    description: 'Krabička voňavého štěstí od paní Dominiky z jídelny u ZŠ Školní 87.',
   },
   krida: {
     id: 'krida',
     name: 'Barevné křídy ze Staré národní',
     icon: '🖍️',
-    description: 'Kouzelné křídy od paní učitelky Jany ze Školní 228 — na vyjmenovaná slova, násobilku i dráhu po chodníku.',
+    description: 'Kouzelné křídy od paní učitelky Ivany ze Školní 228 — na vyjmenovaná slova, násobilku i dráhu po chodníku.',
   },
   slunicko_razitko: {
     id: 'slunicko_razitko',
@@ -536,7 +536,7 @@ export const ITEMS: Record<InventoryItemId, InventoryItemDef> = {
     id: 'kronika',
     name: 'Březenská kronika slavnosti',
     icon: '📕',
-    description: 'Vzácná kniha z obecního úřadu určená kastelánce paní Haně na zámek.',
+    description: 'Vzácná kniha z obecního úřadu určená kastelánovi panu Milošovi na zámek.',
   },
   tacek: {
     id: 'tacek',
@@ -754,9 +754,9 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     shortTitle: 'Páv Ferdinand',
     giver: 'hana',
     landmarkId: 'zamek',
-    summary: 'Kastelánka paní Hana chystá sraz veteránů, ale páv Ferdinand zdrhl do parku. Pochytej ho dřív, než sedne na kapotu!',
+    summary: 'Kastelán Miloš chystá sraz veteránů, ale páv Ferdinand zdrhl do parku. Pochytej ho dřív, než sedne na kapotu!',
     steps: [
-      'Zastihni kastelánku paní Hanu u zámku',
+      'Zastihni kastelána pana Miloše u zámku',
       'Odchytávej v parku neposedného páva Ferdinanda',
       'Vyzvedni si VIP pásku a zámeckou pohlednici',
     ],
@@ -771,9 +771,9 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     shortTitle: 'Výhybky do Zubrnic',
     giver: 'franta',
     landmarkId: 'nadrazi',
-    summary: 'Strojvůdce Franta potřebuje správně přehodit výhybky, aby mohl motoráček M131 vyrazit směr Zubrnice.',
+    summary: 'Strojvůdce Radek potřebuje správně přehodit výhybky, aby mohl motoráček M131 vyrazit směr Zubrnice.',
     steps: [
-      'Stav se u strojvůdce Franty na nádraží',
+      'Stav se u strojvůdce Radka na nádraží',
       'Přehoď správně výhybky pro linku T3',
       'Převezmi pamětní jízdenku ZMŽ',
     ],
@@ -788,9 +788,9 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     shortTitle: 'Přívoz do Povrlů',
     giver: 'pepa',
     landmarkId: 'privoz',
-    summary: 'Na Labské stezce se hromadí cyklisté a proud je dneska ostrý. Pomoz převozníkovi Pepovi bezpečně přepravit posádku!',
+    summary: 'Na Labské stezce se hromadí cyklisté a proud je dneska ostrý. Pomoz převozníkovi Tomášovi bezpečně přepravit posádku!',
     steps: [
-      'Zaskoč k přívozu za Pepou',
+      'Zaskoč k přívozu za Tomášem',
       'Prokličkuj lodí mezi vlnami, kachnami a kládami',
       'Získej průkaz pomocného plavčíka',
     ],
@@ -824,10 +824,10 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     giver: 'mirek',
     landmarkId: 'jiskra',
     targetLandmarkId: 'ropik',
-    summary: 'Zápasový míč FK Jiskra doputoval až k bunkru Řopík vz. 37 ve Valtířově. Přivez ho od Tomáše a proměň penaltu!',
+    summary: 'Zápasový míč FK Jiskra doputoval až k bunkru Řopík vz. 37 ve Valtířově. Přivez ho od Honzy a proměň penaltu!',
     steps: [
       'Zastav se u trenéra Mirka na hřišti FK Jiskra',
-      'Zajeď po Labské stezce za Tomášem k Řopíku pro míč',
+      'Zajeď po Labské stezce za Honzou k Řopíku pro míč',
       'Vrať se na hřiště a proměň rozhodující penaltu',
     ],
     rewardText: 'Fanouškovská šála Jiskry + pohlednice Řopík',
@@ -841,9 +841,9 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     shortTitle: 'Školní zvonek',
     giver: 'karel',
     landmarkId: 'skola1',
-    summary: 'Školník Karel zápasí se splašenou ústřednou na Školní 87 — srovnej zvonění, než dostane celá škola záchvat smíchu!',
+    summary: 'Ředitel Standa zápasí se splašenou ústřednou na Školní 87 — srovnej zvonění, než dostane celá škola záchvat smíchu!',
     steps: [
-      'Zajdi za panem školníkem Karlem ke ZŠ Školní 87',
+      'Zajdi za ředitelem Standou ke ZŠ Školní 87',
       'Zkroť bláznivý školní zvonek podle správného rytmu',
       'Vyzvedni si památeční klíč a pohlednici školy',
     ],
@@ -858,9 +858,9 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     shortTitle: 'Školní jídelna',
     giver: 'jarka',
     landmarkId: 'jidelna',
-    summary: 'Ve školní jídelně hned vedle ZŠ Školní 87 se strhl polední nával! Pomoz paní kuchařce Jarce vydat obědy bez jediného zmatku.',
+    summary: 'Ve školní jídelně hned vedle ZŠ Školní 87 se strhl polední nával! Pomoz paní Dominice vydat obědy bez jediného zmatku.',
     steps: [
-      'Zaskoč za paní kuchařkou Jarkou k jídelně u Školní 87',
+      'Zaskoč za paní Dominikou k jídelně u Školní 87',
       'Obsluž výdejní okénko a nerozlij šodó',
       'Odnes si teplé buchtičky a pohlednici jídelny',
     ],
@@ -875,9 +875,9 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     shortTitle: 'Stará národní',
     giver: 'jana',
     landmarkId: 'skola2',
-    summary: 'Na Staré národní škole (Školní 228) se před začátkem hodiny pomíchaly příklady i vyjmenovaná slova! Pomoz paní učitelce Janě zachránit zelenou tabuli.',
+    summary: 'Na Staré národní škole (Školní 228) se před začátkem hodiny pomíchaly příklady i vyjmenovaná slova! Pomoz paní učitelce Ivaně zachránit zelenou tabuli.',
     steps: [
-      'Zastav se za paní učitelkou Janou před Starou národní (Školní 228)',
+      'Zastav se za paní učitelkou Ivanou před Starou národní (Školní 228)',
       'Sprav příklady a pravopis na zelené tabuli',
       'Odnes si barevné křídy a pohlednici Staré národní školy',
     ],
@@ -892,9 +892,9 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     shortTitle: 'Úklid ve školce',
     giver: 'lucka',
     landmarkId: 'skolka',
-    summary: 'Po ranním hraní ve třídě Berušek vypadá školka na Aleji sportovců jak po vichřici. Pomoz paní učitelce Lucce všechno roztřídit!',
+    summary: 'Po ranním hraní ve třídě Berušek vypadá školka na Aleji sportovců jak po vichřici. Pomoz paní ředitelce Pavle všechno roztřídit!',
     steps: [
-      'Stav se za paní učitelkou Luckou v MŠ na Aleji sportovců',
+      'Stav se za paní ředitelkou Pavlou v MŠ na Aleji sportovců',
       'Ukliď a roztřiď rozházené hračky u Berušek',
       'Získej sluníčkové razítko a pohlednici školky',
     ],
@@ -910,11 +910,11 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     giver: 'tajemnice',
     landmarkId: 'urad',
     targetLandmarkId: 'zamek',
-    summary: 'Splň alespoň 6 z 10 úkolů po celé obci, vyhlaš slavnost obecním rozhlasem na úřadě a dones kroniku paní Haně na zámek!',
+    summary: 'Splň alespoň 6 z 10 úkolů po celé obci, vyhlaš slavnost obecním rozhlasem na úřadě a dones kroniku panu Milošovi na zámek!',
     steps: [
       'Dokonči 6 úkolů po celém Velkém Březně',
       'Vyber styl hlášení v obecním rozhlasu na Děčínské 211',
-      'Doruč kroniku kastelánce Haně na zámek',
+      'Doruč kroniku kastelánovi Milošovi na zámek',
     ],
     rewardText: 'Velká zámecká slavnost & titul Legendy Března',
     rewardItems: ['kronika'],
@@ -1340,7 +1340,7 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 3) KASTELÁNKA PANÍ HANA (zamek — q_pav & finale of q_slavnost)
+  // 3) KASTELÁN MILOŠ (zamek — q_pav & finale of q_slavnost)
   if (npcId === 'hana') {
     // Finale handoff when player has kronika!
     if (has('kronika') && state.quests.q_slavnost.status !== 'completed') {
@@ -1384,7 +1384,7 @@ export function buildDialogueForNpc(
               afterRadio ||
               'Ferdinand sedí uraženě na římse a veteráni se už lesknou jak zrcadla. Děkuju za záchranu! Až bude obecní rozhlas hotov, dones mi z úřadu kroniku.',
             mood: 'proud',
-            choices: [{ label: 'Spolehněte se, paní kastelánko!', action: { type: 'close' }, variant: 'primary' }],
+            choices: [{ label: 'Spolehněte se, pane kasteláne!', action: { type: 'close' }, variant: 'primary' }],
           },
         },
       };
@@ -1476,7 +1476,7 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 4) STROJVŮDCE FRANTA (nadrazi — q_hurvinek)
+  // 4) STROJVŮDCE RADEK (nadrazi — q_hurvinek)
   if (npcId === 'franta') {
     const q = state.quests.q_hurvinek;
     if (q.status === 'completed') {
@@ -1490,7 +1490,7 @@ export function buildDialogueForNpc(
               afterRadio ||
               'Zelená svítí a Hurvínek M131 už si to brumlá směrem do Zubrnic! Kdykoli se chceš svézt historií, trať T3 je tvoje.',
             mood: 'proud',
-            choices: [{ label: 'Šťastnou cestu, Franto!', action: { type: 'close' }, variant: 'primary' }],
+            choices: [{ label: 'Šťastnou cestu, Radku!', action: { type: 'close' }, variant: 'primary' }],
           },
         },
       };
@@ -1564,7 +1564,7 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 5) PŘEVOZNÍK PEPA (privoz — q_privoz)
+  // 5) PŘEVOZNÍK TOMÁŠ (privoz — q_privoz)
   if (npcId === 'pepa') {
     const q = state.quests.q_privoz;
     if (q.status === 'completed') {
@@ -1578,7 +1578,7 @@ export function buildDialogueForNpc(
               afterRadio ||
               'Po tomhle přeplutí si zasloužím dvojitý kafe! Díky tobě se cyklisti z Labské stezky dostali do Povrlů se suchýma ponožkama.',
             mood: 'proud',
-            choices: [{ label: 'Dobrou plavbu, Pepo!', action: { type: 'close' }, variant: 'primary' }],
+            choices: [{ label: 'Dobrou plavbu, Tomáši!', action: { type: 'close' }, variant: 'primary' }],
           },
         },
       };
@@ -1756,7 +1756,7 @@ export function buildDialogueForNpc(
             speaker: 'npc',
             text:
               afterRadio ||
-              'Ta penalta byla nechytatelná! Šálu nos hrdě, v neděli tě čeká čestný výkop na Jiskře!',
+              'Ta penalta byla nechytatelná! Předseda David už tě zapisuje na soupisku — šálu nos hrdě, v neděli tě čeká čestný výkop na Jiskře!',
             mood: 'proud',
             choices: [{ label: 'Jiskra do toho!', action: { type: 'close' }, variant: 'primary' }],
           },
@@ -1813,7 +1813,7 @@ export function buildDialogueForNpc(
           need_ball: {
             id: 'need_ball',
             speaker: 'npc',
-            text: 'Bez míče můžeme trénovat leda taktiku na prstech! Zajeď na západ po Labské stezce do Valtířova za Tomášem — prý spadl přímo k bunkru Řopík vz. 37.',
+            text: 'Bez míče můžeme trénovat leda taktiku na prstech! Zajeď na západ po Labské stezce do Valtířova za Honzou — prý spadl přímo k bunkru Řopík vz. 37.',
             mood: 'funny',
             choices: [{ label: 'Svištím do Valtířova!', action: { type: 'close' }, variant: 'primary' }],
           },
@@ -1831,7 +1831,7 @@ export function buildDialogueForNpc(
           mood: 'funny',
           choices: [
             {
-              label: 'Přivezu ji od Tomáše a pak kopnu penaltu!',
+              label: 'Přivezu ji od Honzy a pak kopnu penaltu!',
               action: { type: 'startQuest', questId: 'q_jiskra' },
               variant: 'primary',
             },
@@ -1846,7 +1846,7 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 8) BADATEL TOMÁŠ (ropik — holds mic_jiskra)
+  // 8) PRŮVODCE HONZA (ropik — holds mic_jiskra)
   if (npcId === 'tomas') {
     if (!has('mic_jiskra') && state.quests.q_jiskra.status !== 'completed') {
       return {
@@ -1911,7 +1911,7 @@ export function buildDialogueForNpc(
             'Klid u pískovny, poctivý beton z roku 1938 a výhled po Labské stezce. Lepší sobotu bych nevymyslel!',
           mood: 'happy',
           choices: [
-            { label: 'Máš to tu parádní, Tomáši!', action: { type: 'close' }, variant: 'primary' },
+            { label: 'Máš to tu parádní, Honzo!', action: { type: 'close' }, variant: 'primary' },
             { label: 'Proč se tomu vlastně říká řopík?', nextId: 'fact', variant: 'funny' },
           ],
         },
@@ -1924,7 +1924,7 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 9) PAN ŠKOLNÍK KAREL (skola1 — q_skola1)
+  // 9) ŘEDITEL STANDA (skola1 — q_skola1)
   if (npcId === 'karel') {
     const q = state.quests.q_skola1;
     if (q.status === 'completed') {
@@ -1939,7 +1939,7 @@ export function buildDialogueForNpc(
               'Zvonek zase poslouchá jak hodinky! Díky tobě mají učitelé nervy v klidu a děti přestávky přesně na vteřinu.',
             mood: 'proud',
             choices: [
-              { label: 'Rádo se stalo, pane Karle!', action: { type: 'close' }, variant: 'primary' },
+              { label: 'Rádo se stalo, pane řediteli!', action: { type: 'close' }, variant: 'primary' },
               {
                 label: 'A šlo by nastavit přestávku na půl hodiny?',
                 nextId: 'break_joke',
@@ -2042,7 +2042,7 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 10) PANÍ KUCHAŘKA JARKA (jidelna — q_jidelna)
+  // 10) PANÍ DOMINIKA (jidelna — q_jidelna)
   if (npcId === 'jarka') {
     const q = state.quests.q_jidelna;
     if (q.status === 'completed') {
@@ -2057,7 +2057,7 @@ export function buildDialogueForNpc(
               'Všechny talíře vylízaný, ani kapka šodó na podlaze! Kdykoli půjdeš kolem jídelny u Školní 87, dej si pozor, ať nezmizíš v naší frontě na buchtičky.',
             mood: 'proud',
             choices: [
-              { label: 'Děkuju za buchtičky, Jarko!', action: { type: 'close' }, variant: 'primary' },
+              { label: 'Děkuju za buchtičky, paní Dominiko!', action: { type: 'close' }, variant: 'primary' },
               {
                 label: 'Tajemství toho šodó?',
                 nextId: 'secret_sodo',
@@ -2160,7 +2160,7 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 11) PANÍ UČITELKA JANA (skola2 — q_skola2, Stará národní škola)
+  // 11) PANÍ UČITELKA IVANA (skola2 — q_skola2, Stará národní škola)
   if (npcId === 'jana') {
     const q = state.quests.q_skola2;
     if (q.status === 'completed') {
@@ -2278,7 +2278,7 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 12) PANÍ UČITELKA LUCKA (skolka — q_skolka)
+  // 12) PANÍ ŘEDITELKA PAVLA (skolka — q_skolka)
   if (npcId === 'lucka') {
     const q = state.quests.q_skolka;
     if (q.status === 'completed') {
@@ -2293,7 +2293,7 @@ export function buildDialogueForNpc(
               'Třída Berušek se leskne jako nová a děti z tebe měly obří radost! Sluníčkové razítko je teď tvoje tajná superschopnost.',
             mood: 'proud',
             choices: [
-              { label: 'Díky, paní učitelko!', action: { type: 'close' }, variant: 'primary' },
+              { label: 'Díky, paní ředitelko!', action: { type: 'close' }, variant: 'primary' },
               {
                 label: 'Kolik kostek skončilo pod skříní?',
                 nextId: 'blocks_joke',
@@ -2396,7 +2396,7 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 13) PANÍ TAJEMNICE (urad — q_slavnost)
+  // 13) STAROSTKA ZUZANA (urad — q_slavnost)
   const q = state.quests.q_slavnost;
   if (q.status === 'completed') {
     return {
@@ -2422,7 +2422,7 @@ export function buildDialogueForNpc(
         deliver: {
           id: 'deliver',
           speaker: 'npc',
-          text: 'Rozhlas zněl až na Kozí vrch! Teď už jen co nejrychleji doruč obecní kroniku kastelánce paní Haně na Státní zámek!',
+          text: 'Rozhlas zněl až na Kozí vrch! Teď už jen co nejrychleji doruč obecní kroniku kastelánovi panu Milošovi na Státní zámek!',
           mood: 'proud',
           choices: [{ label: 'Šlapu na zámek!', action: { type: 'close' }, variant: 'primary' }],
         },
@@ -2438,11 +2438,11 @@ export function buildDialogueForNpc(
         hand_kronika: {
           id: 'hand_kronika',
           speaker: 'npc',
-          text: `${react} Teď ti svěřuji tu nejcennější věc na úřadě — Březenskou kroniku slavnosti. Zavez ji prosím paní Haně na zámek!`,
+          text: `${react} Teď ti svěřuji tu nejcennější věc na úřadě — Březenskou kroniku slavnosti. Zavez ji prosím panu Milošovi na zámek!`,
           mood: 'proud',
           choices: [
             {
-              label: 'Převzít kroniku pro paní Hanu',
+              label: 'Převzít kroniku pro pana Miloše',
               action: { type: 'giveItem', itemId: 'kronika' },
               variant: 'primary',
             },
@@ -2506,7 +2506,7 @@ export function createInitialGameState(heroId: HeroId): GameState {
   return {
     phase: 'playing',
     heroId,
-    playerPos: { x: spawn.x, y: spawn.y + 34 },
+    playerPos: { x: spawn.x, y: spawn.y },
     playerDir: { x: 0, y: -1 },
     onBike: false,
     bikeUnlocked: false,

@@ -51,15 +51,18 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
   const seed = hashSeed(name);
   const labelInitials = initials ?? getInitials(name);
   const skinTone = ['#f5d0b5', '#efc4a4', '#f7d8c2', '#e8b996'][seed % 4];
-  const resolvedHair =
-    hairColor ?? ['#4a3121', '#6c4830', '#9c6e3b', '#c29b61', '#7d7a75'][seed % 5];
   const isSvgPortrait = !src || src.startsWith('svg:');
   const svgKind = src?.startsWith('svg:') ? src.slice(4) : null;
+  const resolvedHair =
+    hairColor ??
+    (svgKind === 'milos'
+      ? '#6b7280'
+      : ['#4a3121', '#6c4830', '#9c6e3b', '#c29b61', '#7d7a75'][seed % 5]);
   const showGlasses =
     hasGlasses ??
     (svgKind === 'karel' || svgKind === 'jana'
       ? true
-      : svgKind === 'lucka'
+      : svgKind === 'lucka' || svgKind === 'milos'
         ? false
         : seed % 3 === 1);
   const ringClass = ring !== 'none' ? `ring-${ring}` : '';
@@ -92,8 +95,30 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
           {/* Shoulders / shirt */}
           <path
             d="M14 100 C18 74, 34 66, 50 66 C66 66, 82 74, 86 100 Z"
-            fill={svgKind === 'jana' ? '#2c7a7b' : fallbackColor}
+            fill={svgKind === 'jana' ? '#2c7a7b' : svgKind === 'milos' ? '#463932' : fallbackColor}
           />
+          {/* Miloš: tailored charcoal/brown castellan jacket, crisp white collar & burgundy scarf/bow-tie */}
+          {svgKind === 'milos' && (
+            <g>
+              {/* Crisp white shirt V */}
+              <path d="M40 66 L50 96 L60 66 Z" fill="#fdf8ee" />
+              {/* Tailored jacket lapels */}
+              <path d="M35 68 L47 99 L38 100 L28 73 Z" fill="#322823" />
+              <path d="M65 68 L53 99 L62 100 L72 73 Z" fill="#322823" />
+              {/* Subtle tweed pocket square */}
+              <path d="M63 85 L68 81 L72 85 Z" fill="#9f2b42" />
+              <rect x="62" y="85" width="11" height="2" rx="1" fill="#2b221d" />
+              {/* Crisp white shirt collar points */}
+              <path d="M39 65 L49 75 L42 76 L37 68 Z" fill="#ffffff" stroke="#e4ded3" strokeWidth="0.7" />
+              <path d="M61 65 L51 75 L58 76 L63 68 Z" fill="#ffffff" stroke="#e4ded3" strokeWidth="0.7" />
+              {/* Burgundy scarf / bow-tie */}
+              <path d="M42 71 L50 74 L42 78 Q39 74.5 42 71 Z" fill="#7f1d32" />
+              <path d="M58 71 L50 74 L58 78 Q61 74.5 58 71 Z" fill="#7f1d32" />
+              <path d="M47 72 L53 72 L52.5 77 L47.5 77 Z" fill="#9f2b42" />
+              {/* Scarf drape tuck */}
+              <path d="M46 77 L49 92 L51 92 L54 77 Z" fill="#7f1d32" opacity="0.92" />
+            </g>
+          )}
           {/* Jana: warm teal cardigan lapel & white blouse */}
           {svgKind === 'jana' && (
             <g>
@@ -117,7 +142,7 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
             </g>
           )}
           {/* Collar accent */}
-          {svgKind !== 'jana' && (
+          {svgKind !== 'jana' && svgKind !== 'milos' && (
             <path d="M40 66 L50 77 L60 66 Z" fill="#fdf8ee" opacity="0.92" />
           )}
           {/* Neck */}
@@ -137,13 +162,51 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
           {/* Face */}
           <ellipse cx="50" cy="43" rx="19" ry="21" fill={skinTone} />
           {/* Hair fringe */}
-          <path
-            d="M30 37 C32 22, 68 20, 70 37 C64 30, 56 29, 48 31 C40 33, 35 32, 30 37 Z"
-            fill={resolvedHair}
-          />
+          {svgKind === 'milos' ? (
+            <g>
+              {/* Neat graying side-parted hair with silver temple streaks */}
+              <path
+                d="M29 39 C29 20, 44 15, 58 18 C67 20, 72 28, 71 39 C67 30, 59 26, 46 27 C39 28, 33 31, 29 39 Z"
+                fill="#5e6570"
+              />
+              <path
+                d="M31 35 C34 25, 43 21, 52 22 C44 24, 37 28, 32 36 Z"
+                fill="#9ca3af"
+                opacity="0.75"
+              />
+              <path
+                d="M66 30 C69 33, 70 38, 69 43"
+                stroke="#9ca3af"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                fill="none"
+                opacity="0.8"
+              />
+              <path
+                d="M31 31 C29.5 34, 29.5 38, 30.5 42"
+                stroke="#9ca3af"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                fill="none"
+                opacity="0.8"
+              />
+            </g>
+          ) : (
+            <path
+              d="M30 37 C32 22, 68 20, 70 37 C64 30, 56 29, 48 31 C40 33, 35 32, 30 37 Z"
+              fill={resolvedHair}
+            />
+          )}
           {/* Rosy cheeks */}
           <circle cx="39" cy="48" r="3.4" fill="#e07a5f" opacity="0.34" />
           <circle cx="61" cy="48" r="3.4" fill="#e07a5f" opacity="0.34" />
+          {/* Miloš: distinguished graying eyebrows */}
+          {svgKind === 'milos' && (
+            <g stroke="#5b626c" strokeWidth="2" strokeLinecap="round" fill="none">
+              <path d="M38 36 Q43 34 47 36" />
+              <path d="M53 36 Q57 34 62 36" />
+            </g>
+          )}
           {/* Eyes */}
           <circle cx="43" cy="42" r="2.3" fill="#241c15" />
           <circle cx="57" cy="42" r="2.3" fill="#241c15" />

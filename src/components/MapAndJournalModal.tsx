@@ -20,6 +20,14 @@ interface MapAndJournalModalProps {
   onPinQuest: (questId: QuestId) => void;
 }
 
+const QUEST_STATUS_PRIORITY: Record<QuestStatus, number> = {
+  ready: 0,
+  active: 1,
+  available: 2,
+  locked: 3,
+  completed: 4,
+};
+
 const STATUS_META: Record<QuestStatus, { label: string; className: string }> = {
   completed: { label: 'Splněno', className: 'badge-completed' },
   ready: { label: 'K odevzdání', className: 'badge-ready' },
@@ -76,6 +84,15 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
 
   const postcardList = useMemo(() => Object.values(POSTCARDS), []);
   const completedQuests = QUEST_ORDER.filter((id) => gameState.quests[id].status === 'completed').length;
+  const sortedQuestOrder = useMemo(
+    () =>
+      [...QUEST_ORDER].sort(
+        (a, b) =>
+          QUEST_STATUS_PRIORITY[gameState.quests[a].status] -
+          QUEST_STATUS_PRIORITY[gameState.quests[b].status],
+      ),
+    [gameState.quests],
+  );
 
   return (
     <div
@@ -349,7 +366,7 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
 
           {tab === 'quests' && (
             <div className="quests-list">
-              {QUEST_ORDER.map((qId) => {
+              {sortedQuestOrder.map((qId) => {
                 const qDef = QUESTS[qId];
                 const qState = gameState.quests[qId];
                 const statusInfo = STATUS_META[qState.status];

@@ -77,7 +77,7 @@ export const SchoolCanteenGame: React.FC<SchoolCanteenGameProps> = ({ onComplete
   const [servedCount, setServedCount] = useState(0);
   const [status, setStatus] = useState<'idle' | 'error' | 'cheer' | 'done'>('idle');
   const [feedback, setFeedback] = useState(
-    'Paní kuchařka Jarka: „Fronta se táhne až na dvůr! Dej na tác hlavní jídlo a pití nebo jablko.“',
+    'Paní Dominika: „Fronta se táhne až na dvůr! Dej na tác hlavní jídlo a pití nebo jablko.“',
   );
 
   const timerRef = useRef<number | null>(null);
@@ -101,7 +101,7 @@ export const SchoolCanteenGame: React.FC<SchoolCanteenGameProps> = ({ onComplete
     if (!pickedMain || !pickedSide) {
       soundEngine.playBeep(false);
       setStatus('error');
-      setFeedback('Jarka mává naběračkou: „Počkej, na tác patří jedno hlavní jídlo a k tomu jedno pití nebo ovoce!“');
+      setFeedback('Paní Dominika mává naběračkou: „Počkej, na tác patří jedno hlavní jídlo a k tomu jedno pití nebo ovoce!“');
       return;
     }
 
@@ -117,7 +117,7 @@ export const SchoolCanteenGame: React.FC<SchoolCanteenGameProps> = ({ onComplete
       if (nextServed >= ORDERS.length) {
         soundEngine.playQuestDone();
         setStatus('done');
-        setFeedback(`Jarka se směje: „Všichni žáci jsou nasycení! Tady máš čerstvou porci buchtiček do batohu.“`);
+        setFeedback(`Paní Dominika se směje: „Všichni žáci jsou nasycení! Tady máš čerstvou porci buchtiček do batohu.“`);
         timerRef.current = window.setTimeout(() => onComplete(), 1000);
         return;
       }
@@ -138,15 +138,15 @@ export const SchoolCanteenGame: React.FC<SchoolCanteenGameProps> = ({ onComplete
     setStatus('error');
     if (!okMain && !okSide) {
       setFeedback(
-        `Jarka se chytá za zástěru: „Takhle by nám ${order.name} utekla do COOPu! Chtěla něco úplně jiného.“`,
+        `Paní Dominika se chytá za zástěru: „Takhle by nám ${order.name} utekla do COOPu! Chtěla něco úplně jiného.“`,
       );
     } else if (!okMain) {
       setFeedback(
-        `Jarka mrká: „Pití trefíš na jedničku, ale hlavní jídlo si ${order.name} přála jiný — zkus ${mainLabel(order.main)}!“`,
+        `Paní Dominika mrká: „Pití trefíš na jedničku, ale hlavní jídlo si ${order.name} přála jiný — zkus ${mainLabel(order.main)}!“`,
       );
     } else {
       setFeedback(
-        `Jarka se směje: „Hlavní jídlo sedí, jen k tomu ještě přehoď ${sideLabel(order.side)}!“`,
+        `Paní Dominika se směje: „Hlavní jídlo sedí, jen k tomu ještě přehoď ${sideLabel(order.side)}!“`,
       );
     }
   };

@@ -26,7 +26,7 @@ export const SchoolBellGame: React.FC<SchoolBellGameProps> = ({ onComplete, onCa
   const [ringing, setRinging] = useState(false);
   const [status, setStatus] = useState<'idle' | 'error' | 'success'>('idle');
   const [feedback, setFeedback] = useState<string>(
-    'Pan školník Karel: „Přes noc se ten rozvaděč celý rozladil! Nastav časy a zkus ho cinknout.“',
+    'Ředitel Standa: „Přes noc se ten rozvaděč celý rozladil! Nastav časy a zkus ho cinknout.“',
   );
 
   const ringTimerRef = useRef<number | null>(null);
@@ -66,7 +66,7 @@ export const SchoolBellGame: React.FC<SchoolBellGameProps> = ({ onComplete, onCa
       soundEngine.playQuestDone();
       setStatus('success');
       setFeedback(
-        'Pan školník Karel září: „Crrrr! Přesně takhle to má znít! Jako ze slabikáře. Vem si klíč, ať máš památku!“',
+        'Ředitel Standa září: „Crrrr! Přesně takhle to má znít! Jako ze slabikáře. Vem si klíč, ať máš památku!“',
       );
       winTimerRef.current = window.setTimeout(() => onComplete(), 1050);
       return;
@@ -76,7 +76,7 @@ export const SchoolBellGame: React.FC<SchoolBellGameProps> = ({ onComplete, onCa
     setStatus('error');
 
     if (!okWeekend) {
-      setFeedback('Pan školník Karel se chytá za čepici: „V neděli by mě sousedé ze Školní hnali koštětem!“');
+      setFeedback('Ředitel Standa se chytá za hlavu: „V neděli by mě sousedé ze Školní hnali koštětem!“');
     } else if (!okFirst) {
       setFeedback(
         firstLesson === '07:30'

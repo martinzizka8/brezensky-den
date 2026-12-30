@@ -661,6 +661,247 @@ async function main() {
     h: 220,
   };
 
+  // Match exact collectible spots from src/data/worldContent.ts
+  const collectibleSpots = [
+    {
+      id: 'tacek',
+      pos: { x: Math.round(anchors.pivovar.interactPos.x + 88), y: Math.round(anchors.pivovar.interactPos.y - 160) },
+    },
+    {
+      id: 'zalud',
+      pos: { x: Math.round(anchors.zamek.interactPos.x + 160), y: Math.round(anchors.zamek.interactPos.y + 70) },
+    },
+    {
+      id: 'jizdenka',
+      pos: { x: Math.round(anchors.nadrazi.interactPos.x - 105), y: Math.round(anchors.nadrazi.interactPos.y - 135) },
+    },
+  ];
+
+  // Helper: nearest point on any existing road segment
+  function findNearestRoadPoint(pt) {
+    let best = null;
+    let bestDist = Infinity;
+    for (const r of roads) {
+      for (let i = 0; i < r.points.length - 1; i++) {
+        const a = r.points[i];
+        const b = r.points[i + 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const l2 = dx * dx + dy * dy || 1;
+        const t = clamp(((pt.x - a.x) * dx + (pt.y - a.y) * dy) / l2, 0, 1);
+        const cand = { x: a.x + t * dx, y: a.y + t * dy };
+        const d = dist(pt, cand);
+        if (d < bestDist) {
+          bestDist = d;
+          best = cand;
+        }
+      }
+    }
+    return best ? { pt: roundPt(best), dist: bestDist } : null;
+  }
+
+  // 1) Add short visible access footpaths for every landmark & collectible > 12 px from a road
+  for (const [id, anc] of Object.entries(anchors)) {
+    const near = findNearestRoadPoint(anc.interactPos);
+    if (near && near.dist > 12) {
+      roads.push({
+        id: `access-${id}`,
+        kind: 'footway',
+        points: [near.pt, roundPt(anc.interactPos)],
+      });
+    }
+  }
+  for (const col of collectibleSpots) {
+    const near = findNearestRoadPoint(col.pos);
+    if (near && near.dist > 12) {
+      roads.push({
+        id: `access-col-${col.id}`,
+        kind: 'footway',
+        points: [near.pt, roundPt(col.pos)],
+      });
+    }
+  }
+
+  // 2) Drop tiny obstructing spec colliders sitting directly on access paths / interact nodes, then run BFS!
+  const CELL = 4;
+  const GW = Math.ceil(WORLD_W / CELL);
+  const GH = Math.ceil(WORLD_H / CELL);
+
+  function roadHalfWidth(kind) {
+    if (kind === 'main') return 26;
+    if (kind === 'local') return 20;
+    if (kind === 'cycleway') return 18;
+    return 16; // footway / service
+  }
+
+  function stampCircle(mask, cx, cy, r) {
+    const r2 = r * r;
+    const x0 = Math.max(0, Math.floor((cx - r) / CELL));
+    const x1 = Math.min(GW - 1, Math.ceil((cx + r) / CELL));
+    const y0 = Math.max(0, Math.floor((cy - r) / CELL));
+    const y1 = Math.min(GH - 1, Math.ceil((cy + r) / CELL));
+    for (let gy = y0; gy <= y1; gy++) {
+      const wy = gy * CELL + CELL * 0.5;
+      const dy = wy - cy;
+      for (let gx = x0; gx <= x1; gx++) {
+        const wx = gx * CELL + CELL * 0.5;
+        const dx = wx - cx;
+        if (dx * dx + dy * dy <= r2) mask[gy * GW + gx] = 1;
+      }
+    }
+  }
+
+  function stampSegment(mask, a, b, halfW) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    const steps = Math.max(1, Math.ceil(len / (CELL * 0.9)));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      stampCircle(mask, a.x + dx * t, a.y + dy * t, halfW);
+    }
+  }
+
+  function buildWalkGrid() {
+    const mask = new Uint8Array(GW * GH);
+    for (const r of roads) {
+      const hw = roadHalfWidth(r.kind);
+      for (let i = 0; i < r.points.length - 1; i++) {
+        stampSegment(mask, r.points[i], r.points[i + 1], hw);
+      }
+    }
+    for (const anc of Object.values(anchors)) {
+      stampCircle(mask, anc.interactPos.x, anc.interactPos.y, 38);
+    }
+    for (const col of collectibleSpots) {
+      stampCircle(mask, col.pos.x, col.pos.y, 26);
+    }
+    stampCircle(mask, ferryDock.x, ferryDock.y, 24);
+    // Walkable football pitch clearing
+    const px0 = Math.max(0, Math.floor(jiskraPitch.x / CELL));
+    const px1 = Math.min(GW - 1, Math.ceil((jiskraPitch.x + jiskraPitch.w) / CELL));
+    const py0 = Math.max(0, Math.floor(jiskraPitch.y / CELL));
+    const py1 = Math.min(GH - 1, Math.ceil((jiskraPitch.y + jiskraPitch.h) / CELL));
+    for (let gy = py0; gy <= py1; gy++) {
+      for (let gx = px0; gx <= px1; gx++) mask[gy * GW + gx] = 1;
+    }
+
+    // Carve out solid buildings (except tiny player clearance right at anchor interactPos)
+    for (const c of colliders) {
+      const x0 = Math.max(0, Math.floor((c.x + 2) / CELL));
+      const x1 = Math.min(GW - 1, Math.ceil((c.x + c.w - 2) / CELL));
+      const y0 = Math.max(0, Math.floor((c.y + 2) / CELL));
+      const y1 = Math.min(GH - 1, Math.ceil((c.y + c.h - 2) / CELL));
+      for (let gy = y0; gy <= y1; gy++) {
+        for (let gx = x0; gx <= x1; gx++) mask[gy * GW + gx] = 0;
+      }
+    }
+    // Re-stamp guaranteed interact bubbles
+    for (const anc of Object.values(anchors)) {
+      stampCircle(mask, anc.interactPos.x, anc.interactPos.y, 18);
+    }
+    return mask;
+  }
+
+  function runBfs(mask, startPt) {
+    const visited = new Uint8Array(GW * GH);
+    const sx = clamp(Math.floor(startPt.x / CELL), 0, GW - 1);
+    const sy = clamp(Math.floor(startPt.y / CELL), 0, GH - 1);
+    const q = new Int32Array(GW * GH);
+    let head = 0;
+    let tail = 0;
+    const startIdx = sy * GW + sx;
+    mask[startIdx] = 1;
+    visited[startIdx] = 1;
+    q[tail++] = startIdx;
+    while (head < tail) {
+      const idx = q[head++];
+      const gx = idx % GW;
+      const gy = (idx - gx) / GW;
+      if (gx > 0) {
+        const n = idx - 1;
+        if (mask[n] && !visited[n]) { visited[n] = 1; q[tail++] = n; }
+      }
+      if (gx + 1 < GW) {
+        const n = idx + 1;
+        if (mask[n] && !visited[n]) { visited[n] = 1; q[tail++] = n; }
+      }
+      if (gy > 0) {
+        const n = idx - GW;
+        if (mask[n] && !visited[n]) { visited[n] = 1; q[tail++] = n; }
+      }
+      if (gy + 1 < GH) {
+        const n = idx + GW;
+        if (mask[n] && !visited[n]) { visited[n] = 1; q[tail++] = n; }
+      }
+    }
+    return visited;
+  }
+
+  function isReached(visited, pt) {
+    const cx = Math.floor(pt.x / CELL);
+    const cy = Math.floor(pt.y / CELL);
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const gx = cx + dx;
+        const gy = cy + dy;
+        if (gx >= 0 && gx < GW && gy >= 0 && gy < GH && visited[gy * GW + gx]) return true;
+      }
+    }
+    return false;
+  }
+
+  const allTargets = [
+    ...Object.entries(anchors).map(([id, a]) => ({ label: `landmark:${id}`, pos: a.interactPos })),
+    ...collectibleSpots.map((c) => ({ label: `collectible:${c.id}`, pos: c.pos })),
+  ];
+
+  // Iteratively bridge any disconnected landmark or collectible into the main Babička BFS component
+  for (let round = 0; round < 20; round++) {
+    const mask = buildWalkGrid();
+    const visited = runBfs(mask, anchors.babicka.interactPos);
+    const unreached = allTargets.filter((t) => !isReached(visited, t.pos));
+    if (unreached.length === 0) {
+      console.log(`BFS verified: ${Object.keys(anchors).length}/${Object.keys(anchors).length} landmarks reachable, ${collectibleSpots.length}/${collectibleSpots.length} collectibles reachable`);
+      break;
+    }
+    const target = unreached[0];
+    // Find nearest reached walkable pixel
+    let bestPt = anchors.babicka.interactPos;
+    let bestD = Infinity;
+    for (let gy = 0; gy < GH; gy += 2) {
+      const wy = gy * CELL + CELL * 0.5;
+      for (let gx = 0; gx < GW; gx += 2) {
+        if (!visited[gy * GW + gx]) continue;
+        const wx = gx * CELL + CELL * 0.5;
+        const d = Math.hypot(wx - target.pos.x, wy - target.pos.y);
+        if (d < bestD) {
+          bestD = d;
+          bestPt = { x: wx, y: wy };
+        }
+      }
+    }
+    roads.push({
+      id: `bridge-${target.label}-${round}`,
+      kind: 'footway',
+      points: [roundPt(bestPt), roundPt(target.pos)],
+    });
+    // Also remove any non-anchor building collider directly crossing this emergency bridge segment
+    for (let i = colliders.length - 1; i >= Object.keys(anchors).length - 2; i--) {
+      const c = colliders[i];
+      if (!c) continue;
+      let blocks = false;
+      const steps = Math.max(4, Math.ceil(bestD / 12));
+      for (let s = 1; s < steps; s++) {
+        const px = bestPt.x + ((target.pos.x - bestPt.x) * s) / steps;
+        const py = bestPt.y + ((target.pos.y - bestPt.y) * s) / steps;
+        if (pointInRect({ x: px, y: py }, c, 2)) { blocks = true; break; }
+      }
+      if (blocks) colliders.splice(i, 1);
+    }
+    console.log(`Auto-bridged ${target.label} (dist=${Math.round(bestD)}px)`);
+  }
+
   const streetSigns = computeStreetSigns(roads, anchors);
   const signposts = [
     { text: '↑ Neštědice / Povrly', sub: 'Přívoz přes Labe', x: ferryDock.x + 76, y: ferryDock.y + 18 },
