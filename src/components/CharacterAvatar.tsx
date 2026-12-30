@@ -55,7 +55,13 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
     hairColor ?? ['#4a3121', '#6c4830', '#9c6e3b', '#c29b61', '#7d7a75'][seed % 5];
   const isSvgPortrait = !src || src.startsWith('svg:');
   const svgKind = src?.startsWith('svg:') ? src.slice(4) : null;
-  const showGlasses = hasGlasses ?? (svgKind === 'karel' ? true : svgKind === 'lucka' ? false : seed % 3 === 1);
+  const showGlasses =
+    hasGlasses ??
+    (svgKind === 'karel' || svgKind === 'jana'
+      ? true
+      : svgKind === 'lucka'
+        ? false
+        : seed % 3 === 1);
   const ringClass = ring !== 'none' ? `ring-${ring}` : '';
 
   return (
@@ -86,12 +92,43 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
           {/* Shoulders / shirt */}
           <path
             d="M14 100 C18 74, 34 66, 50 66 C66 66, 82 74, 86 100 Z"
-            fill={fallbackColor}
+            fill={svgKind === 'jana' ? '#2c7a7b' : fallbackColor}
           />
+          {/* Jana: warm teal cardigan lapel & white blouse */}
+          {svgKind === 'jana' && (
+            <g>
+              <path d="M40 66 L50 96 L60 66 Z" fill="#fdf8ee" opacity="0.96" />
+              <path
+                d="M36 69 L44 100 M64 69 L56 100"
+                stroke="#1d5b5c"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+              <circle cx="44" cy="84" r="1.4" fill="#d9a441" />
+              <circle cx="44" cy="92" r="1.4" fill="#d9a441" />
+              {/* Tiny white chalk smudge on cardigan */}
+              <path
+                d="M27 83 L33 81.5 M29 86.5 L34.5 85.2"
+                stroke="#ffffff"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                opacity="0.72"
+              />
+            </g>
+          )}
           {/* Collar accent */}
-          <path d="M40 66 L50 77 L60 66 Z" fill="#fdf8ee" opacity="0.92" />
+          {svgKind !== 'jana' && (
+            <path d="M40 66 L50 77 L60 66 Z" fill="#fdf8ee" opacity="0.92" />
+          )}
           {/* Neck */}
           <rect x="43" y="55" width="14" height="15" rx="6" fill={skinTone} />
+          {/* Jana: neat hair bun */}
+          {svgKind === 'jana' && (
+            <g>
+              <circle cx="50" cy="14" r="10.5" fill={resolvedHair} />
+              <path d="M42 20 Q50 16 58 20" stroke="#e07a5f" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+            </g>
+          )}
           {/* Hair back */}
           <ellipse cx="50" cy="40" rx="22" ry="22" fill={resolvedHair} />
           {/* Ears */}
@@ -114,10 +151,15 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
           <circle cx="57.8" cy="41.2" r="0.8" fill="#fff" />
           {/* Glasses */}
           {showGlasses && (
-            <g fill="none" stroke="#241c15" strokeWidth="1.9" opacity="0.85">
-              <circle cx="43" cy="42" r="6" />
-              <circle cx="57" cy="42" r="6" />
-              <line x1="49" y1="42" x2="51" y2="42" />
+            <g
+              fill="none"
+              stroke={svgKind === 'jana' ? '#5a3921' : '#241c15'}
+              strokeWidth={svgKind === 'jana' ? '2.1' : '1.9'}
+              opacity={svgKind === 'jana' ? '0.92' : '0.85'}
+            >
+              <circle cx="43" cy="42" r={svgKind === 'jana' ? 6.6 : 6} />
+              <circle cx="57" cy="42" r={svgKind === 'jana' ? 6.6 : 6} />
+              <line x1="49.5" y1="42" x2="50.5" y2="42" />
             </g>
           )}
           {/* Friendly smile */}

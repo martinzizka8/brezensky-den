@@ -188,7 +188,8 @@ export function getNpcPositions(mapData: WorldMapData): Record<NpcId, Vec2> {
     tomas: { x: a.ropik.interactPos.x + 4, y: a.ropik.interactPos.y + 4 },
     tajemnice: { x: a.urad.interactPos.x, y: a.urad.interactPos.y + 2 },
     karel: { x: a.skola1.interactPos.x, y: a.skola1.interactPos.y + 2 },
-    jarka: { x: a.skola2.interactPos.x, y: a.skola2.interactPos.y + 2 },
+    jarka: { x: a.jidelna.interactPos.x, y: a.jidelna.interactPos.y + 2 },
+    jana: { x: a.skola2.interactPos.x, y: a.skola2.interactPos.y + 2 },
     lucka: { x: a.skolka.interactPos.x, y: a.skolka.interactPos.y + 2 },
   };
 }
@@ -1162,6 +1163,27 @@ export function drawNpc(
     ctx.strokeRect(-7.5, -15 + bob, 15, 11);
     ctx.fillStyle = '#dc2626';
     ctx.fillRect(-5, -19 + bob, 10, 2);
+  } else if (npc.id === 'jana') {
+    // Warm teal cardigan over cream collar & gold brooch button
+    ctx.fillStyle = '#fdf6e7';
+    ctx.beginPath();
+    ctx.moveTo(-4.5, -20.5 + bob);
+    ctx.lineTo(0, -11.5 + bob);
+    ctx.lineTo(4.5, -20.5 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#d97706';
+    ctx.beginPath();
+    ctx.arc(0, -15 + bob, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    // Small green notebook/chalkboard held in hand + tiny chalk stick
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(6.5, -15 + bob, 6.5, 8.5);
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(6.5, -15 + bob, 6.5, 8.5);
+    ctx.fillStyle = '#fefce8';
+    ctx.fillRect(-10.8, -13 + bob, 2.2, 4.5);
   } else if (npc.id === 'lucka') {
     // Cheerful coral/red teacher cardigan over cream blouse
     ctx.fillStyle = '#fff7ed';
@@ -1192,6 +1214,16 @@ export function drawNpc(
   ctx.beginPath();
   ctx.arc(0, -30.5 + bob, 8.2, Math.PI, Math.PI * 2);
   ctx.fill();
+  if (npc.id === 'jana') {
+    // Soft teacher side bun hair silhouette
+    ctx.fillStyle = npc.hairColor;
+    ctx.beginPath();
+    ctx.arc(7.8, -28 + bob, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-6.8, -27.5 + bob, 2.4, 4.5, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (npc.id === 'lucka') {
     // Cheerful teacher side ponytail & matching coral hair ribbon bow!
     ctx.fillStyle = npc.hairColor;
@@ -1256,6 +1288,21 @@ export function drawNpc(
   ctx.arc(-2.8, -27.5 + bob, 1.2, 0, Math.PI * 2);
   ctx.arc(2.8, -27.5 + bob, 1.2, 0, Math.PI * 2);
   ctx.fill();
+  if (npc.id === 'jana') {
+    // Subtle round gold-rimmed reading glasses hint
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(-2.8, -27.5 + bob, 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(2.8, -27.5 + bob, 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-0.3, -27.5 + bob);
+    ctx.lineTo(0.3, -27.5 + bob);
+    ctx.stroke();
+  }
 
   // Floating crisp Quest indicator above NPC
   if (badge === 'available' || badge === 'ready' || badge === 'active' || badge === 'completed') {

@@ -154,20 +154,30 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
     name: 'ZŠ Velké Březno — hlavní budova',
     shortName: 'ZŠ Školní 87',
     address: 'Školní 87, Velké Březno',
-    description: 'Poctivá vesnická škola s ciferníkem na štítě, kde už generace Březeňáků luští vyjmenovaná slova i rozvrh zvonění.',
+    description: 'Hlavní budova školy pro vyšší stupeň s ciferníkem na štítě — a hned vedle ní voní školní jídelna.',
     icon: '🏫',
     color: '#c27829',
-    funFact: 'Základní škola ve Velkém Březně sídlí ve Školní ulici č. 87 a patří k přirozeným pilířům obce — ráno tu cinká zvonek a odpoledne se ulice rozezní dětským smíchem.',
+    funFact: 'Základní škola ve Velkém Březně sídlí ve Školní ulici č. 87 a soustředí vyšší ročníky. Hned po boku hlavní budovy stojí školní jídelna, odkud se před polednem line vůně obědů.',
+  },
+  jidelna: {
+    id: 'jidelna',
+    name: 'Školní jídelna',
+    shortName: 'Školní jídelna',
+    address: 'u ZŠ Školní 87, Velké Březno',
+    description: 'Voňavé zázemí hned vedle hlavní budovy ZŠ Školní 87 — království buchtiček se šodó a rychlých výdejních táců.',
+    icon: '🍲',
+    color: '#c25926',
+    funFact: 'Školní jídelna sousedí přímo s hlavní budovou na Školní 87. Traduje se, že když se podávají teplé buchtičky se šodó, fronta u okénka předběhne i sprinterské finále na Jiskře.',
   },
   skola2: {
     id: 'skola2',
-    name: 'ZŠ Velké Březno — jídelna a družina',
-    shortName: 'Školní jídelna',
+    name: 'Stará národní škola — nižší stupeň',
+    shortName: 'Stará národní',
     address: 'Školní 228, Velké Březno',
-    description: 'Druhá školní budova, odkud se kolem poledne line vůně buchtiček se šodó a po vyučování tu žije družina.',
-    icon: '🍲',
-    color: '#9f4f32',
-    funFact: 'V budově na Školní 228 funguje školní jídelna a družina. Traduje se, že fronta na teplé buchtičky se šodó dokáže být rychlejší než sprinterské finále na Jiskře.',
+    description: 'Historická budova pro 1.–5. třídu, kde generace malých Březeňáků objevují první písmena, násobilku i kouzlo křídy na zelené tabuli.',
+    icon: '📖',
+    color: '#a16207',
+    funFact: 'Stará národní škola na Školní 228 je tradičním útočištěm nižšího stupně (1.–5. třída). Její oblouková okna, kamenné schody a dřevěné dveře pamatují už bezpočet slabikářů i první diktáty.',
   },
   skolka: {
     id: 'skolka',
@@ -371,20 +381,38 @@ export const NPCS: Record<NpcId, NpcDef> = {
   jarka: {
     id: 'jarka',
     name: 'Paní kuchařka Jarka',
-    role: 'Vedoucí školní jídelny',
-    landmarkId: 'skola2',
+    role: 'Vedoucí školní jídelny (u ZŠ Školní 87)',
+    landmarkId: 'jidelna',
     portrait: 'svg:jarka',
     shirtColor: '#f8fafc',
     hairColor: '#92400e',
     hatColor: '#ffffff',
     greetingLines: [
-      'Ahoj, hladovče! V kuchyni na Školní 228 se dneska pečou buchtičky se šodó.',
+      'Ahoj, hladovče! V jídelně hned vedle ZŠ Školní 87 se dneska pečou buchtičky se šodó.',
       'Ale u výdejního okénka to teď lítá rychleji než v pátek po páté hodině!',
     ],
     bellReactions: [
       'Už to cinká na přestávku, nebo na oběd?',
       'Přidám ti lžíci šodó navíc, ale ruce nejdřív pod vodu!',
       'Jestli jedeš na kole bez snídaně, dostaneš aspoň tác na cestu!',
+    ],
+  },
+  jana: {
+    id: 'jana',
+    name: 'Paní učitelka Jana',
+    role: 'Učitelka 1. stupně (Stará národní)',
+    landmarkId: 'skola2',
+    portrait: 'svg:jana',
+    shirtColor: '#0f766e',
+    hairColor: '#5b3a29',
+    greetingLines: [
+      'Dobrý den, vítej na Staré národní! Tady na Školní 228 začíná každé velké čtení i počítání.',
+      'Prvňáčci až páťáci mají zrovna přestávku — ale na zelené tabuli na nás čeká malá křídová záhada!',
+    ],
+    bellReactions: [
+      'Pozor na pravopis i na řídítka!',
+      'Krásně cinkáš — skoro jako začátek hodiny češtiny!',
+      'Jízda na jedničku s hvězdičkou, jen prosím nebrzdi na schodech!',
     ],
   },
   lucka: {
@@ -490,7 +518,13 @@ export const ITEMS: Record<InventoryItemId, InventoryItemDef> = {
     id: 'buchticky',
     name: 'Teplé buchtičky se šodó',
     icon: '🥐',
-    description: 'Krabička voňavého štěstí od paní kuchařky Jarky ze Školní 228.',
+    description: 'Krabička voňavého štěstí od paní kuchařky Jarky z jídelny u ZŠ Školní 87.',
+  },
+  krida: {
+    id: 'krida',
+    name: 'Barevné křídy ze Staré národní',
+    icon: '🖍️',
+    description: 'Kouzelné křídy od paní učitelky Jany ze Školní 228 — na vyjmenovaná slova, násobilku i dráhu po chodníku.',
   },
   slunicko_razitko: {
     id: 'slunicko_razitko',
@@ -660,20 +694,29 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   skola1: {
     id: 'skola1',
     title: 'ZŠ Velké Březno — Školní 87',
-    subtitle: 'Hlavní budova & ranní zvonění',
-    realFact: 'Hlavní budova základní školy ve Školní ulici č. 87 vychovala už několik generací Velkobřezeňáků. K jejímu typickému obrazu patří pečlivě udržovaná školní chodba, ciferník na průčelí i přesné ranní zvonění.',
+    subtitle: 'Hlavní budova (vyšší stupeň) & ranní zvonění',
+    realFact: 'Hlavní budova základní školy ve Školní ulici č. 87 slouží vyššímu stupni a vychovala už několik generací Velkobřezeňáků. Hned vedle ní najdeš školní jídelnu.',
     accentColor: '#c27829',
     badge: 'ŠKOLNÍ ULICÍ',
     icon: '🏫',
   },
-  skola2: {
-    id: 'skola2',
-    title: 'Školní jídelna a družina',
-    subtitle: 'Školní 228 · království buchtiček',
-    realFact: 'Druhá budova základní školy na adrese Školní 228 slouží jako školní jídelna i družina. Místní klasika v čele s buchtičkami se šodó tu po vyučování spolehlivě dobije baterky každému školákovi.',
-    accentColor: '#9f4f32',
+  jidelna: {
+    id: 'jidelna',
+    title: 'Školní jídelna',
+    subtitle: 'hned u ZŠ Školní 87 · království buchtiček',
+    realFact: 'Školní jídelna stojí přímo vedle hlavní budovy základní školy na adrese Školní 87. Místní klasika v čele s buchtičkami se šodó tu spolehlivě dobije baterky každému školákovi.',
+    accentColor: '#c25926',
     badge: 'VÝDEJNÍ OKÉNKO',
     icon: '🍲',
+  },
+  skola2: {
+    id: 'skola2',
+    title: 'Stará národní škola',
+    subtitle: 'Školní 228 · nižší stupeň (1.–5. třída)',
+    realFact: 'Historická budova Staré národní školy na adrese Školní 228 patří nejmladším školákům z 1. až 5. třídy. Za jejími klenutými okny voní křída, slabikáře i první školní přátelství.',
+    accentColor: '#a16207',
+    badge: '1. STUPEŇ',
+    icon: '📖',
   },
   skolka: {
     id: 'skolka',
@@ -809,22 +852,39 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     unlocksPostcard: 'skola1',
     miniGame: 'schoolbell',
   },
-  q_skola2: {
-    id: 'q_skola2',
+  q_jidelna: {
+    id: 'q_jidelna',
     title: 'Buchtičky se šodó u výdejního okénka',
     shortTitle: 'Školní jídelna',
     giver: 'jarka',
-    landmarkId: 'skola2',
-    summary: 'Ve školní jídelně na Školní 228 se strhl polední nával! Pomoz paní kuchařce Jarce vydat obědy bez jediného zmatku.',
+    landmarkId: 'jidelna',
+    summary: 'Ve školní jídelně hned vedle ZŠ Školní 87 se strhl polední nával! Pomoz paní kuchařce Jarce vydat obědy bez jediného zmatku.',
     steps: [
-      'Zaskoč za paní kuchařkou Jarkou k jídelně Školní 228',
+      'Zaskoč za paní kuchařkou Jarkou k jídelně u Školní 87',
       'Obsluž výdejní okénko a nerozlij šodó',
       'Odnes si teplé buchtičky a pohlednici jídelny',
     ],
     rewardText: 'Teplé buchtičky se šodó + pohlednice Jídelna',
     rewardItems: ['buchticky'],
-    unlocksPostcard: 'skola2',
+    unlocksPostcard: 'jidelna',
     miniGame: 'canteen',
+  },
+  q_skola2: {
+    id: 'q_skola2',
+    title: 'Zelená tabule na Staré národní',
+    shortTitle: 'Stará národní',
+    giver: 'jana',
+    landmarkId: 'skola2',
+    summary: 'Na Staré národní škole (Školní 228) se před začátkem hodiny pomíchaly příklady i vyjmenovaná slova! Pomoz paní učitelce Janě zachránit zelenou tabuli.',
+    steps: [
+      'Zastav se za paní učitelkou Janou před Starou národní (Školní 228)',
+      'Sprav příklady a pravopis na zelené tabuli',
+      'Odnes si barevné křídy a pohlednici Staré národní školy',
+    ],
+    rewardText: 'Barevné křídy ze Staré národní + pohlednice 1. stupeň',
+    rewardItems: ['krida'],
+    unlocksPostcard: 'skola2',
+    miniGame: 'chalkboard',
   },
   q_skolka: {
     id: 'q_skolka',
@@ -850,7 +910,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     giver: 'tajemnice',
     landmarkId: 'urad',
     targetLandmarkId: 'zamek',
-    summary: 'Splň alespoň 6 z 9 úkolů po celé obci, vyhlaš slavnost obecním rozhlasem na úřadě a dones kroniku paní Haně na zámek!',
+    summary: 'Splň alespoň 6 z 10 úkolů po celé obci, vyhlaš slavnost obecním rozhlasem na úřadě a dones kroniku paní Haně na zámek!',
     steps: [
       'Dokonči 6 úkolů po celém Velkém Březně',
       'Vyber styl hlášení v obecním rozhlasu na Děčínské 211',
@@ -871,6 +931,7 @@ export const QUEST_ORDER: QuestId[] = [
   'q_cibich',
   'q_jiskra',
   'q_skola1',
+  'q_jidelna',
   'q_skola2',
   'q_skolka',
   'q_slavnost',
@@ -1048,6 +1109,7 @@ function countCompletedSideQuests(state: GameState): number {
     'q_cibich',
     'q_jiskra',
     'q_skola1',
+    'q_jidelna',
     'q_skola2',
     'q_skolka',
   ];
@@ -1980,9 +2042,9 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 10) PANÍ KUCHAŘKA JARKA (skola2 — q_skola2)
+  // 10) PANÍ KUCHAŘKA JARKA (jidelna — q_jidelna)
   if (npcId === 'jarka') {
-    const q = state.quests.q_skola2;
+    const q = state.quests.q_jidelna;
     if (q.status === 'completed') {
       return {
         startId: 'done',
@@ -1992,7 +2054,7 @@ export function buildDialogueForNpc(
             speaker: 'npc',
             text:
               afterRadio ||
-              'Všechny talíře vylízaný, ani kapka šodó na podlaze! Kdykoli půjdeš kolem Školní 228, dej si pozor, ať nezmizíš v naší frontě na buchtičky.',
+              'Všechny talíře vylízaný, ani kapka šodó na podlaze! Kdykoli půjdeš kolem jídelny u Školní 87, dej si pozor, ať nezmizíš v naší frontě na buchtičky.',
             mood: 'proud',
             choices: [
               { label: 'Děkuju za buchtičky, Jarko!', action: { type: 'close' }, variant: 'primary' },
@@ -2024,7 +2086,7 @@ export function buildDialogueForNpc(
             choices: [
               {
                 label: 'Mňam, díky za buchtičky!',
-                action: { type: 'completeQuest', questId: 'q_skola2' },
+                action: { type: 'completeQuest', questId: 'q_jidelna' },
                 variant: 'primary',
               },
             ],
@@ -2045,7 +2107,7 @@ export function buildDialogueForNpc(
             choices: [
               {
                 label: 'Jdu za výdejní okénko!',
-                action: { type: 'startMiniGame', miniGame: 'canteen', questId: 'q_skola2' },
+                action: { type: 'startMiniGame', miniGame: 'canteen', questId: 'q_jidelna' },
                 variant: 'primary',
               },
               { label: 'Za moment jsem tady', action: { type: 'close' }, variant: 'neutral' },
@@ -2061,12 +2123,12 @@ export function buildDialogueForNpc(
         intro: {
           id: 'intro',
           speaker: 'npc',
-          text: 'Jé, zlatý ruce navíc! Dneska jsou buchtičky se šodó — to znamená jediné: celá družina stojí u okénka už dvacet minut před polednem.',
+          text: 'Jé, zlatý ruce navíc! Dneska jsou buchtičky se šodó — to znamená jediné: od hlavní budovy vedle se k okénku řítí celá škola už dvacet minut před polednem.',
           mood: 'happy',
           choices: [
             {
               label: 'Navlíknu zástěru! Jdu vydávat.',
-              action: { type: 'startMiniGame', miniGame: 'canteen', questId: 'q_skola2' },
+              action: { type: 'startMiniGame', miniGame: 'canteen', questId: 'q_jidelna' },
               variant: 'primary',
             },
             {
@@ -2084,11 +2146,129 @@ export function buildDialogueForNpc(
           choices: [
             {
               label: 'Domluveno, jdem na buchtičky!',
-              action: { type: 'startMiniGame', miniGame: 'canteen', questId: 'q_skola2' },
+              action: { type: 'startMiniGame', miniGame: 'canteen', questId: 'q_jidelna' },
               variant: 'primary',
             },
             {
               label: 'Beru úkol, jen si umyju ruce.',
+              action: { type: 'startQuest', questId: 'q_jidelna' },
+              variant: 'neutral',
+            },
+          ],
+        },
+      },
+    };
+  }
+
+  // 11) PANÍ UČITELKA JANA (skola2 — q_skola2, Stará národní škola)
+  if (npcId === 'jana') {
+    const q = state.quests.q_skola2;
+    if (q.status === 'completed') {
+      return {
+        startId: 'done',
+        nodes: {
+          done: {
+            id: 'done',
+            speaker: 'npc',
+            text:
+              afterRadio ||
+              'Tabule září jako čerstvě umytá a celá 1. až 5. třída posílá jedničku s hvězdičkou! A nezapomeň: měkké i po ž, š, č, ř, c, j, ď, ť, ň!',
+            mood: 'proud',
+            choices: [
+              { label: 'Díky za křídy, paní učitelko!', action: { type: 'close' }, variant: 'primary' },
+              {
+                label: 'A byl bych tady i bez diktátu?',
+                nextId: 'dictation_joke',
+                variant: 'funny',
+              },
+            ],
+          },
+          dictation_joke: makeCloseNode(
+            'dictation_joke',
+            'Na Staré národní se bez aspoň malé větičky neodejde — ale dneska tě omlouvám pro zásluhy o celou obec!',
+            'funny',
+          ),
+        },
+      };
+    }
+
+    if (q.status === 'ready' || (q.status === 'active' && q.miniGameWon)) {
+      return {
+        startId: 'won',
+        nodes: {
+          won: {
+            id: 'won',
+            speaker: 'npc',
+            text: 'Výborně! Ani jedna hrubka, žádná záludná násobilka nespadla pod lavici. Za odměnu si odnášíš krabičku barevných kříd přímo ze Staré národní!',
+            mood: 'proud',
+            choices: [
+              {
+                label: 'Přijmout barevné křídy 🖍️',
+                action: { type: 'completeQuest', questId: 'q_skola2' },
+                variant: 'primary',
+              },
+            ],
+          },
+        },
+      };
+    }
+
+    if (q.status === 'active') {
+      return {
+        startId: 'retry',
+        nodes: {
+          retry: {
+            id: 'retry',
+            speaker: 'npc',
+            text: 'Zelená tabule pořád čeká na opravu! Křída je připravená — dáme se do toho?',
+            mood: 'happy',
+            choices: [
+              {
+                label: 'Jdu k tabuli!',
+                action: { type: 'startMiniGame', miniGame: 'chalkboard', questId: 'q_skola2' },
+                variant: 'primary',
+              },
+              { label: 'Vrátím se za chvilku', action: { type: 'close' }, variant: 'neutral' },
+            ],
+          },
+        },
+      };
+    }
+
+    return {
+      startId: 'intro',
+      nodes: {
+        intro: {
+          id: 'intro',
+          speaker: 'npc',
+          text: 'Á, vítám tě před Starou národní školou! Tady na Školní 228 se učí prvňáčci až páťáci — jenže někdo o přestávce promíchal zadání na naší zelené tabuli!',
+          mood: 'surprised',
+          choices: [
+            {
+              label: 'Půjdu k tabuli, zachráním hodinu!',
+              action: { type: 'startMiniGame', miniGame: 'chalkboard', questId: 'q_skola2' },
+              variant: 'primary',
+            },
+            {
+              label: 'Hlavně že mě nezkoušíte z vyjmenovaných slov…',
+              nextId: 'words_joke',
+              variant: 'funny',
+            },
+          ],
+        },
+        words_joke: {
+          id: 'words_joke',
+          speaker: 'npc',
+          text: 'Neboj, známky do žákovské dneska nepíšu! Jen mi pomoz srovnat příklady a pár chytáků z češtiny, než zazvoní na další hodinu.',
+          mood: 'funny',
+          choices: [
+            {
+              label: 'Tak jo, křídu do ruky!',
+              action: { type: 'startMiniGame', miniGame: 'chalkboard', questId: 'q_skola2' },
+              variant: 'primary',
+            },
+            {
+              label: 'Beru úkol, jen si zopakuju násobilku.',
               action: { type: 'startQuest', questId: 'q_skola2' },
               variant: 'neutral',
             },
@@ -2098,7 +2278,7 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 11) PANÍ UČITELKA LUCKA (skolka — q_skolka)
+  // 12) PANÍ UČITELKA LUCKA (skolka — q_skolka)
   if (npcId === 'lucka') {
     const q = state.quests.q_skolka;
     if (q.status === 'completed') {
@@ -2216,7 +2396,7 @@ export function buildDialogueForNpc(
     };
   }
 
-  // 12) PANÍ TAJEMNICE (urad — q_slavnost)
+  // 13) PANÍ TAJEMNICE (urad — q_slavnost)
   const q = state.quests.q_slavnost;
   if (q.status === 'completed') {
     return {
@@ -2279,7 +2459,7 @@ export function buildDialogueForNpc(
         locked: {
           id: 'locked',
           speaker: 'npc',
-          text: `Už brousím mikrofon obecního rozhlasu! Ale než spustíme hlášení o Zámecké slavnosti, potřebujeme dát dohromady aspoň 6 z 9 úkolů po vsi. Zatím máš ${completedSide}/6.`,
+          text: `Už brousím mikrofon obecního rozhlasu! Ale než spustíme hlášení o Zámecké slavnosti, potřebujeme dát dohromady aspoň 6 z 10 úkolů po vsi. Zatím máš ${completedSide}/6.`,
           mood: 'neutral',
           choices: [
             { label: 'Dobře, oběhnu ještě sousedy!', action: { type: 'close' }, variant: 'primary' },
@@ -2339,6 +2519,7 @@ export function createInitialGameState(heroId: HeroId): GameState {
       q_cibich: { status: 'available', stage: 0, miniGameWon: false },
       q_jiskra: { status: 'available', stage: 0, miniGameWon: false },
       q_skola1: { status: 'available', stage: 0, miniGameWon: false },
+      q_jidelna: { status: 'available', stage: 0, miniGameWon: false },
       q_skola2: { status: 'available', stage: 0, miniGameWon: false },
       q_skolka: { status: 'available', stage: 0, miniGameWon: false },
       q_slavnost: { status: 'locked', stage: 0, miniGameWon: false },

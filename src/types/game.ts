@@ -12,6 +12,7 @@ export type LandmarkId =
   | 'ropik'
   | 'urad'
   | 'skola1'
+  | 'jidelna'
   | 'skola2'
   | 'skolka';
 
@@ -27,6 +28,7 @@ export type NpcId =
   | 'tajemnice'
   | 'karel'
   | 'jarka'
+  | 'jana'
   | 'lucka';
 
 export type QuestId =
@@ -37,6 +39,7 @@ export type QuestId =
   | 'q_cibich'
   | 'q_jiskra'
   | 'q_skola1'
+  | 'q_jidelna'
   | 'q_skola2'
   | 'q_skolka'
   | 'q_slavnost';
@@ -50,6 +53,7 @@ export type MiniGameId =
   | 'penalty'
   | 'schoolbell'
   | 'canteen'
+  | 'chalkboard'
   | 'kindergarten'
   | 'radio';
 
@@ -70,6 +74,7 @@ export type InventoryItemId =
   | 'sala_jiskra'
   | 'klic_skolnik'
   | 'buchticky'
+  | 'krida'
   | 'slunicko_razitko'
   | 'kronika'
   | 'tacek'

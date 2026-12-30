@@ -8,6 +8,7 @@ import { BreznoQuizGame } from './BreznoQuizGame';
 import { PenaltyShootoutGame } from './PenaltyShootoutGame';
 import { SchoolBellGame } from './SchoolBellGame';
 import { SchoolCanteenGame } from './SchoolCanteenGame';
+import { ChalkboardGame } from './ChalkboardGame';
 import { KindergartenSortGame } from './KindergartenSortGame';
 import { VillageRadioModal } from './VillageRadioModal';
 
@@ -57,6 +58,11 @@ const META: Record<MiniGameId, { title: string; subtitle: string; icon: string }
     title: 'Výdej u okénka',
     subtitle: 'ZŠ Školní 228 — školní jídelna paní kuchařky Jarky',
     icon: '🍲',
+  },
+  chalkboard: {
+    title: 'Zelená tabule na Staré národní',
+    subtitle: 'Školní 228 — doplňování i / y s paní učitelkou Janou',
+    icon: '🧑‍🏫',
   },
   kindergarten: {
     title: 'Uklidit třídu Berušek',
@@ -112,6 +118,9 @@ export const MiniGameHost: React.FC<MiniGameHostProps> = ({ miniGame, onComplete
           )}
           {miniGame === 'canteen' && (
             <SchoolCanteenGame onComplete={() => onComplete()} onCancel={onCancel} />
+          )}
+          {miniGame === 'chalkboard' && (
+            <ChalkboardGame onComplete={() => onComplete()} onCancel={onCancel} />
           )}
           {miniGame === 'kindergarten' && (
             <KindergartenSortGame onComplete={() => onComplete()} onCancel={onCancel} />

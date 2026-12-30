@@ -53,6 +53,7 @@ function getQuestTargetLandmark(gameState: GameState): LandmarkId | null {
     return 'jiskra';
   }
   if (qDef.id === 'q_skola1') return 'skola1';
+  if (qDef.id === 'q_jidelna') return 'jidelna';
   if (qDef.id === 'q_skola2') return 'skola2';
   if (qDef.id === 'q_skolka') return 'skolka';
   if (qDef.id === 'q_slavnost') {
@@ -120,10 +121,13 @@ export const Hud: React.FC<HudProps> = ({
             <div className="hud-hero-name">{hero.name}</div>
             <div className="hud-badges">
               <span className="hud-chip chip-apricot">
-                {timeInfo.icon} {timeInfo.label} · {timeInfo.hour}
+                <span aria-hidden="true">{timeInfo.icon}</span>{' '}
+                <span className="hud-chip-desktop">{timeInfo.label} · </span>
+                <span>{timeInfo.hour}</span>
               </span>
               <span className="hud-chip chip-meadow">
-                ✓ {completedCount} / {QUEST_ORDER.length} úkolů
+                <span aria-hidden="true">✓</span> {completedCount} / {QUEST_ORDER.length}
+                <span className="hud-chip-desktop"> úkolů</span>
               </span>
             </div>
           </div>
@@ -136,10 +140,10 @@ export const Hud: React.FC<HudProps> = ({
             onClick={onFocusActiveQuest}
             title="Otevřít detail úkolu v deníku"
           >
-            <span style={{ fontSize: 18, lineHeight: 1.1 }}>
+            <span className="hud-quest-chip-icon" aria-hidden="true">
               {activeQuestState.status === 'ready' ? '⭐' : '🧭'}
             </span>
-            <div>
+            <div className="hud-quest-chip-body">
               <div className="hud-quest-chip-label">
                 {activeQuestState.status === 'ready' ? 'K odevzdání' : 'Aktivní úkol'}
               </div>
@@ -154,8 +158,8 @@ export const Hud: React.FC<HudProps> = ({
             onClick={onFocusActiveQuest}
             style={{ borderLeftColor: '#2d6a4f' }}
           >
-            <span style={{ fontSize: 18, lineHeight: 1.1 }}>🎉</span>
-            <div>
+            <span className="hud-quest-chip-icon" aria-hidden="true">🎉</span>
+            <div className="hud-quest-chip-body">
               <div className="hud-quest-chip-label" style={{ color: '#2d6a4f' }}>
                 Volná procházka
               </div>
@@ -280,28 +284,40 @@ export const Hud: React.FC<HudProps> = ({
         </button>
 
         <div className="hud-top-buttons">
-          <button type="button" className="btn-paper hud-btn-icon" onClick={onOpenMap}>
-            <span>🗺️</span>
-            <span>Mapa (M)</span>
-          </button>
-          <button type="button" className="btn-paper hud-btn-icon" onClick={onOpenJournal}>
-            <span>📓</span>
-            <span>Deník (J)</span>
+          <button
+            type="button"
+            className="btn-paper hud-btn-icon"
+            onClick={onOpenMap}
+            aria-label="Otevřít mapu"
+            title="Otevřít interaktivní mapu (M)"
+          >
+            <span className="hud-btn-emoji" aria-hidden="true">🗺️</span>
+            <span className="hud-btn-label">Mapa (M)</span>
           </button>
           <button
             type="button"
             className="btn-paper hud-btn-icon"
+            onClick={onOpenJournal}
+            aria-label="Otevřít deník a batoh"
+            title="Otevřít deník a batoh (J)"
+          >
+            <span className="hud-btn-emoji" aria-hidden="true">📓</span>
+            <span className="hud-btn-label">Deník (J)</span>
+          </button>
+          <button
+            type="button"
+            className="btn-paper hud-btn-icon hud-btn-square"
             onClick={onToggleMute}
             aria-label={muted ? 'Zapnout zvuk' : 'Ztlumit zvuk'}
             title={muted ? 'Zapnout zvuk' : 'Ztlumit zvuk'}
           >
-            <span>{muted ? '🔇' : '🔊'}</span>
+            <span className="hud-btn-emoji" aria-hidden="true">{muted ? '🔇' : '🔊'}</span>
           </button>
         </div>
       </div>
 
       {/* Bottom-center: Controls & Inventory Pills */}
-      <div className="hud-bottom-center">
+      <div className="hud-bottom-center hud-bottom-dock">
         <div className="hud-action-dock hud-interactive">
           <button
             type="button"

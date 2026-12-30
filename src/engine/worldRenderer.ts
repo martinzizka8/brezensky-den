@@ -340,7 +340,7 @@ export class WorldRenderer {
     // 7. OSM Buildings (skip footprints directly under bespoke landmarks)
     this.drawOsmBuildings(ctx, mapData, shDx, shDy);
 
-    // 8. 13 Bespoke Detailed Landmark Structures (+ real tennis courts beside Tivoli/Jiskra)
+    // 8. 14 Bespoke Detailed Landmark Structures (+ real tennis courts beside Tivoli/Jiskra)
     this.drawAllLandmarks(ctx, mapData, shDx, shDy);
   }
 
@@ -828,6 +828,7 @@ export class WorldRenderer {
     this.drawTivoli(ctx, mapData, shDx, shDy);
     this.drawBabicka(ctx, mapData, shDx, shDy);
     this.drawSkola1(ctx, mapData, shDx, shDy);
+    this.drawJidelna(ctx, mapData, shDx, shDy);
     this.drawSkola2(ctx, mapData, shDx, shDy);
     this.drawSkolka(ctx, mapData, shDx, shDy);
     this.drawJiskra(ctx, mapData);
@@ -1563,7 +1564,7 @@ export class WorldRenderer {
 
     // Neat school courtyard & front stone walkway
     ctx.fillStyle = '#ddd3bc';
-    roundRect(ctx, fp.x - 14, fp.y - 8, fp.w + 28, fp.h + 32, 10);
+    roundRect(ctx, fp.x - 14, fp.y - 8, fp.w + 28, fp.h + 22, 10);
     ctx.fill();
     ctx.strokeStyle = '#b4a585';
     ctx.lineWidth = 2;
@@ -1685,6 +1686,108 @@ export class WorldRenderer {
     ctx.restore();
   }
 
+  private drawJidelna(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const fp = mapData.anchors.jidelna.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Cozy paved patio connecting visually with ZŠ Školní 87
+    ctx.fillStyle = '#e0d3ba';
+    roundRect(ctx, fp.x - 10, fp.y - 6, fp.w + 38, fp.h + 20, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#b7a582';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Tiny outdoor lunch picnic table with benches on the east side
+    const tbX = fp.x + fp.w + 13;
+    const tbY = fp.y + 26;
+    ctx.fillStyle = 'rgba(48, 44, 30, 0.22)';
+    roundRect(ctx, tbX - 7, tbY - 12, 16, 26, 2);
+    ctx.fill();
+    // Side benches
+    ctx.fillStyle = '#9c6a38';
+    ctx.fillRect(tbX - 9, tbY - 12, 3, 24);
+    ctx.fillRect(tbX + 6, tbY - 12, 3, 24);
+    // Warm wooden tabletop + tiny ceramic bowl hint
+    ctx.fillStyle = '#c48f54';
+    ctx.fillRect(tbX - 5, tbY - 11, 10, 22);
+    ctx.strokeStyle = '#6c4522';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(tbX - 5, tbY - 11, 10, 22);
+    ctx.fillStyle = '#fff9ec';
+    ctx.beginPath();
+    ctx.arc(tbX, tbY - 4, 2.3, 0, Math.PI * 2);
+    ctx.arc(tbX, tbY + 5, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Building shadow
+    ctx.fillStyle = 'rgba(48, 52, 34, 0.25)';
+    roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w, fp.h - 4, 4);
+    ctx.fill();
+
+    // Warm cream serving-wing walls
+    ctx.fillStyle = '#fbf2de';
+    roundRect(ctx, fp.x, fp.y + 14, fp.w, fp.h - 14, 3);
+    ctx.fill();
+    // Warm orange lower wainscot strip
+    ctx.fillStyle = '#ea580c';
+    ctx.fillRect(fp.x + 1, fp.y + fp.h - 13, fp.w - 2, 13);
+    ctx.strokeStyle = '#9a3412';
+    ctx.lineWidth = 1.8;
+    roundRect(ctx, fp.x, fp.y + 14, fp.w, fp.h - 14, 3);
+    ctx.stroke();
+
+    // Warm terracotta-orange pitched roof
+    ctx.fillStyle = '#d96b27';
+    roundRect(ctx, fp.x - 4, fp.y + 2, fp.w + 8, fp.h - 28, 3);
+    ctx.fill();
+    ctx.fillStyle = '#eb843c';
+    ctx.fillRect(fp.x - 2, fp.y + 4, fp.w + 4, (fp.h - 28) * 0.45);
+    ctx.strokeStyle = '#8b3e12';
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(fp.x - 4, fp.y + 2, fp.w + 8, fp.h - 28);
+
+    // Kitchen stainless roof vent cap
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(fp.x + 14, fp.y + 8, 9, 8);
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(fp.x + 14, fp.y + 8, 9, 8);
+
+    // Serving window ("výdejní okénko") with crisp orange-and-cream striped awning!
+    ctx.fillStyle = '#fff9eb';
+    ctx.fillRect(cx - 22, fp.y + fp.h - 18, 44, 10);
+    ctx.strokeStyle = '#7c2d12';
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(cx - 22, fp.y + fp.h - 18, 44, 10);
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#ea580c' : '#fff8e8';
+      ctx.fillRect(cx - 24 + i * 8, fp.y + fp.h - 25, 8, 8);
+    }
+    ctx.strokeStyle = 'rgba(124, 45, 18, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - 24, fp.y + fp.h - 25, 48, 8);
+
+    // Side dining windows
+    ctx.fillStyle = '#648599';
+    ctx.fillRect(fp.x + 8, fp.y + fp.h - 19, 10, 10);
+    ctx.fillRect(fp.x + fp.w - 18, fp.y + fp.h - 19, 10, 10);
+    ctx.strokeStyle = '#fef6e2';
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(fp.x + 8, fp.y + fp.h - 19, 10, 10);
+    ctx.strokeRect(fp.x + fp.w - 18, fp.y + fp.h - 19, 10, 10);
+
+    // Badge placed cleanly BELOW so it never collides with ZŠ ŠKOLNÍ 87 badge above!
+    this.drawBuildingBadge(ctx, cx, fp.y + fp.h + 18, 'ŠKOLNÍ JÍDELNA', '#c25926');
+    ctx.restore();
+  }
+
   private drawSkola2(
     ctx: CanvasRenderingContext2D,
     mapData: WorldMapData,
@@ -1695,105 +1798,145 @@ export class WorldRenderer {
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
-    // Cozy courtyard patio & grass strip for after-school club
-    ctx.fillStyle = '#d9cfb8';
-    roundRect(ctx, fp.x - 14, fp.y - 6, fp.w + 54, fp.h + 28, 10);
+    // Historic cobblestone & gravel forecourt for Stará národní škola (1.–5. třída)
+    ctx.fillStyle = '#dcd0b4';
+    roundRect(ctx, fp.x - 14, fp.y - 8, fp.w + 28, fp.h + 30, 10);
     ctx.fill();
-    ctx.strokeStyle = '#b1a388';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-
-    // Soft green turf patch beside building for climbing frame
-    ctx.fillStyle = '#92be6c';
-    roundRect(ctx, fp.x + fp.w + 2, fp.y + 4, 34, fp.h + 4, 6);
-    ctx.fill();
-
-    // Tiny wooden climbing frame beside canteen / družina
-    const cfX = fp.x + fp.w + 19;
-    const cfY = fp.y + 28;
-    ctx.strokeStyle = '#8b5a2b';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(cfX - 11, cfY - 12);
-    ctx.lineTo(cfX + 11, cfY - 12);
-    ctx.moveTo(cfX - 11, cfY + 12);
-    ctx.lineTo(cfX + 11, cfY + 12);
-    ctx.moveTo(cfX - 8, cfY - 14);
-    ctx.lineTo(cfX - 8, cfY + 14);
-    ctx.moveTo(cfX + 8, cfY - 14);
-    ctx.lineTo(cfX + 8, cfY + 14);
-    ctx.stroke();
-    // Colorful rung accents
-    ctx.strokeStyle = '#d9534f';
+    ctx.strokeStyle = '#ad9b77';
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cfX - 8, cfY);
-    ctx.lineTo(cfX + 8, cfY);
-    ctx.stroke();
-    ctx.strokeStyle = '#f0ad4e';
-    ctx.beginPath();
-    ctx.moveTo(cfX - 8, cfY - 6);
-    ctx.lineTo(cfX + 8, cfY - 6);
-    ctx.moveTo(cfX - 8, cfY + 6);
-    ctx.lineTo(cfX + 8, cfY + 6);
     ctx.stroke();
 
-    // Building shadow
-    ctx.fillStyle = 'rgba(48, 52, 34, 0.25)';
+    // Small manicured boxwood hedges framing the stone steps
+    for (const hx of [fp.x + 8, fp.x + fp.w - 18]) {
+      ctx.fillStyle = '#5e8c46';
+      roundRect(ctx, hx, fp.y + fp.h + 1, 10, 7, 3);
+      ctx.fill();
+      ctx.strokeStyle = '#3f6230';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Front granite stone steps leading to arched school doorway
+    ctx.fillStyle = '#c4baa4';
+    ctx.fillRect(cx - 18, fp.y + fp.h - 2, 36, 12);
+    ctx.strokeStyle = '#877d68';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(cx - 18, fp.y + fp.h - 2, 36, 12);
+    ctx.beginPath();
+    ctx.moveTo(cx - 18, fp.y + fp.h + 4);
+    ctx.lineTo(cx + 18, fp.y + fp.h + 4);
+    ctx.stroke();
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(48, 52, 34, 0.27)';
     roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w, fp.h - 4, 4);
     ctx.fill();
 
-    // Cream upper walls
-    ctx.fillStyle = '#f5ecd6';
-    roundRect(ctx, fp.x, fp.y + 18, fp.w, fp.h - 18, 4);
+    // Warm antique yellow/cream stucco historic walls
+    ctx.fillStyle = '#f2da92';
+    roundRect(ctx, fp.x, fp.y + 18, fp.w, fp.h - 20, 3);
     ctx.fill();
-    // Warm red-brick lower plinth / wainscot
-    ctx.fillStyle = '#a84d38';
-    ctx.fillRect(fp.x + 1, fp.y + fp.h - 16, fp.w - 2, 16);
-    ctx.strokeStyle = '#753122';
-    ctx.lineWidth = 1.8;
-    roundRect(ctx, fp.x, fp.y + 18, fp.w, fp.h - 18, 4);
+    // Cream stone plinth at bottom
+    ctx.fillStyle = '#d6c8a8';
+    ctx.fillRect(fp.x + 1, fp.y + fp.h - 9, fp.w - 2, 7);
+    ctx.strokeStyle = '#9c7f42';
+    ctx.lineWidth = 2;
+    roundRect(ctx, fp.x, fp.y + 18, fp.w, fp.h - 20, 3);
     ctx.stroke();
 
-    // Terracotta-brown pitched roof
-    ctx.fillStyle = '#9f4f38';
+    // Decorative cream cornice horizontal molding under eaves
+    ctx.fillStyle = '#fcf4dc';
+    ctx.fillRect(fp.x - 1, fp.y + 18, fp.w + 2, 4);
+    ctx.strokeStyle = '#a88c4f';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(fp.x - 1, fp.y + 18, fp.w + 2, 4);
+
+    // Tall arched historic school windows with white mullions
+    for (const wx of [fp.x + 14, fp.x + 30, fp.x + fp.w - 39, fp.x + fp.w - 23]) {
+      ctx.fillStyle = '#4f6d80';
+      ctx.beginPath();
+      ctx.moveTo(wx, fp.y + fp.h - 10);
+      ctx.lineTo(wx, fp.y + fp.h - 22);
+      ctx.arc(wx + 4.5, fp.y + fp.h - 22, 4.5, Math.PI, 0, false);
+      ctx.lineTo(wx + 9, fp.y + fp.h - 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fcf6e8';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      // White cross mullions
+      ctx.beginPath();
+      ctx.moveTo(wx + 4.5, fp.y + fp.h - 26.5);
+      ctx.lineTo(wx + 4.5, fp.y + fp.h - 10);
+      ctx.moveTo(wx, fp.y + fp.h - 18);
+      ctx.lineTo(wx + 9, fp.y + fp.h - 18);
+      ctx.stroke();
+    }
+
+    // Arched historic timber entrance door
+    ctx.fillStyle = '#6c4226';
+    roundRect(ctx, cx - 10, fp.y + fp.h - 22, 20, 20, 7);
+    ctx.fill();
+    ctx.strokeStyle = '#422614';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // Little door panel seam
+    ctx.beginPath();
+    ctx.moveTo(cx, fp.y + fp.h - 20);
+    ctx.lineTo(cx, fp.y + fp.h - 2);
+    ctx.stroke();
+
+    // Terracotta gable roof with historic cornice edging
+    ctx.fillStyle = '#b44e32';
     roundRect(ctx, fp.x - 4, fp.y + 2, fp.w + 8, fp.h - 32, 3);
     ctx.fill();
-    ctx.fillStyle = '#b96449';
+    ctx.fillStyle = '#cc6344';
     ctx.fillRect(fp.x - 2, fp.y + 4, fp.w + 4, (fp.h - 32) * 0.45);
-    ctx.strokeStyle = '#662b1c';
+    ctx.strokeStyle = '#702a18';
     ctx.lineWidth = 2;
     ctx.strokeRect(fp.x - 4, fp.y + 2, fp.w + 8, fp.h - 32);
 
-    // Serving window ("výdejní okénko") & cozy cream-and-terracotta striped awning!
-    ctx.fillStyle = '#fef6e0';
-    ctx.fillRect(cx - 26, fp.y + fp.h - 22, 52, 11);
-    ctx.strokeStyle = '#6c3824';
-    ctx.lineWidth = 1.4;
-    ctx.strokeRect(cx - 26, fp.y + fp.h - 22, 52, 11);
-    for (let i = 0; i < 6; i++) {
-      ctx.fillStyle = i % 2 === 0 ? '#c84b31' : '#faf5e8';
-      ctx.fillRect(cx - 28 + i * 9.33, fp.y + fp.h - 30, 9.33, 9);
-    }
-    ctx.strokeStyle = 'rgba(72, 32, 20, 0.5)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(cx - 28, fp.y + fp.h - 30, 56, 9);
-
-    // Side dining-hall windows
-    ctx.fillStyle = '#58788a';
-    ctx.fillRect(fp.x + 12, fp.y + fp.h - 24, 11, 12);
-    ctx.fillRect(fp.x + fp.w - 23, fp.y + fp.h - 24, 11, 12);
-    ctx.strokeStyle = '#f8f2e2';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(fp.x + 12, fp.y + fp.h - 24, 11, 12);
-    ctx.strokeRect(fp.x + fp.w - 23, fp.y + fp.h - 24, 11, 12);
-
-    // Entrance door
-    ctx.fillStyle = '#6e4526';
-    roundRect(ctx, cx - 8, fp.y + fp.h - 11, 16, 11, 2);
+    // Classic historic gable pediment with decorative cream cornice
+    ctx.fillStyle = '#f6e2a2';
+    ctx.beginPath();
+    ctx.moveTo(cx - 26, fp.y + 34);
+    ctx.lineTo(cx, fp.y + 6);
+    ctx.lineTo(cx + 26, fp.y + 34);
+    ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = '#fcf6e4';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - 27, fp.y + 34);
+    ctx.lineTo(cx, fp.y + 5);
+    ctx.lineTo(cx + 27, fp.y + 34);
+    ctx.stroke();
+    ctx.strokeStyle = '#8e7134';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 26, fp.y + 34);
+    ctx.lineTo(cx, fp.y + 6);
+    ctx.lineTo(cx + 26, fp.y + 34);
+    ctx.closePath();
+    ctx.stroke();
 
-    this.drawBuildingBadge(ctx, cx + 6, fp.y - 11, 'ZŠ JÍDELNA 228', '#9f4f32');
+    // Little arched attic louver/medallion window in pediment
+    ctx.fillStyle = '#4e6878';
+    ctx.beginPath();
+    ctx.ellipse(cx, fp.y + 23, 5.5, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fcf6e6';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Tiny green chalkboard icon plaque next to entrance
+    ctx.fillStyle = '#1f5e4b';
+    ctx.fillRect(cx + 14, fp.y + fp.h - 17, 7, 5);
+    ctx.strokeStyle = '#8b5a2b';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx + 14, fp.y + fp.h - 17, 7, 5);
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 12, 'STARÁ NÁRODNÍ · 228', '#a16207');
     ctx.restore();
   }
 

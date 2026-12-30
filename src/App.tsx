@@ -39,7 +39,7 @@ import { MiniGameHost } from './components/minigames/MiniGameHost';
 import { EndingModal } from './components/EndingModal';
 
 const SAVE_KEY = 'velke-brezno-save-v1';
-const CURRENT_MAP_VERSION = 4;
+const CURRENT_MAP_VERSION = 5;
 type SavedGamePayload = GameState & { mapVersion?: number };
 const SIDE_QUESTS: QuestId[] = [
   'q_babicka',
@@ -49,6 +49,7 @@ const SIDE_QUESTS: QuestId[] = [
   'q_cibich',
   'q_jiskra',
   'q_skola1',
+  'q_jidelna',
   'q_skola2',
   'q_skolka',
 ];
@@ -72,6 +73,7 @@ function loadSavedGame(): GameState | null {
     if (!parsed || !parsed.heroId || !parsed.quests || !parsed.playerPos) return null;
 
     const mergedQuests: GameState['quests'] = { ...parsed.quests };
+    const migratedFromBeforeV5 = (parsed.mapVersion ?? 0) < 5;
     for (const qId of QUEST_ORDER) {
       if (!mergedQuests[qId]) {
         mergedQuests[qId] = {
@@ -80,6 +82,19 @@ function loadSavedGame(): GameState | null {
           miniGameWon: false,
         };
       }
+    }
+    if (migratedFromBeforeV5) {
+      // v4 -> v5: canteen moved to q_jidelna; q_skola2 is now chalkboard
+      mergedQuests.q_jidelna = {
+        status: 'available',
+        stage: 0,
+        miniGameWon: false,
+      };
+      mergedQuests.q_skola2 = {
+        status: 'available',
+        stage: 0,
+        miniGameWon: false,
+      };
     }
 
     const outOfBounds =
@@ -120,6 +135,7 @@ function pickNextActiveQuest(quests: GameState['quests']): QuestId | null {
     'q_cibich',
     'q_jiskra',
     'q_skola1',
+    'q_jidelna',
     'q_skola2',
     'q_skolka',
   ];
@@ -669,6 +685,20 @@ export default function App() {
             'quest',
           );
         } else if (miniGame === 'canteen') {
+          nextQuests.q_jidelna = {
+            ...nextQuests.q_jidelna,
+            miniGameWon: true,
+            status: 'ready',
+            stage: Math.max(nextQuests.q_jidelna.stage, 2),
+          };
+          nextActive = 'q_jidelna';
+          pushToast(
+            'Všichni žáci obslouženi!',
+            'Vraťte se za paní kuchařkou Jarkou u Školní jídelny.',
+            '🍲',
+            'quest',
+          );
+        } else if (miniGame === 'chalkboard') {
           nextQuests.q_skola2 = {
             ...nextQuests.q_skola2,
             miniGameWon: true,
@@ -677,9 +707,9 @@ export default function App() {
           };
           nextActive = 'q_skola2';
           pushToast(
-            'Všichni žáci obslouženi!',
-            'Vraťte se za paní kuchařkou Jarkou na ZŠ Školní 228.',
-            '🍲',
+            'Tabule bez jediné chyby!',
+            'Vraťte se za paní učitelkou Janou na Starou národní školu.',
+            '🧑‍🏫',
             'quest',
           );
         } else if (miniGame === 'kindergarten') {

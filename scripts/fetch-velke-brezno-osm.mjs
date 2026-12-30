@@ -212,7 +212,8 @@ function buildVerifiedAnchors(pitchRect) {
   const nadraziP = project(50.66423, 14.14630); // Žst. Velké Březno & ZMŽ T3 (OSM station)
   const ropikP = project(50.66750, 14.14135);   // Bunkr Řopík O3/23/A-160 Z na Labské stezce (OSM way)
   const skola1P = project(50.66251, 14.14200);  // ZŠ Velké Březno, hlavní budova, Školní 87 (OSM node 2295165177)
-  const skola2P = project(50.66148, 14.14178);  // ZŠ Velké Březno, jídelna & družina, Školní 228 (OSM node 2295164131)
+  const jidelnaP = project(50.66222, 14.14232); // Školní jídelna hned u ZŠ Školní 87 (vedlejší pavilon / Školní 439)
+  const skola2P = project(50.66148, 14.14178);  // Stará národní škola (nižší stupeň), Školní 228 (OSM node 2295164131)
   const skolkaP = project(50.66490, 14.14290);  // MŠ Velké Březno, Alej sportovců 286 (OSM node 2295164358)
 
   function makeAnchor(id, pos, w, h, offsetX, offsetY) {
@@ -258,8 +259,9 @@ function buildVerifiedAnchors(pitchRect) {
     privoz: makeAnchor('privoz', privozP, 86, 48, -18, 52),
     nadrazi: makeAnchor('nadrazi', nadraziP, 128, 72, -62, 54),
     ropik: makeAnchor('ropik', ropikP, 62, 50, -6, 52),
-    skola1: makeAnchor('skola1', skola1P, 114, 70, -68, 22),
-    skola2: makeAnchor('skola2', skola2P, 108, 66, -66, 22),
+    skola1: makeAnchor('skola1', skola1P, 114, 70, -76, -6),
+    jidelna: makeAnchor('jidelna', jidelnaP, 88, 56, 60, 26),
+    skola2: makeAnchor('skola2', skola2P, 108, 66, -68, 20),
     skolka: makeAnchor('skolka', skolkaP, 106, 68, -64, 18),
   };
 }

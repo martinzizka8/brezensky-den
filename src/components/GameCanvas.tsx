@@ -58,6 +58,20 @@ const INTERACT_COLLECT_DIST = 72;
 const DISCOVER_DIST = 190;
 const BELL_RANGE = 215;
 
+const JOY_SIZE = 114;
+const JOY_KNOB_SIZE = 48;
+const JOY_MAX_RADIUS = 34;
+const JOY_DEADZONE = 0.12;
+
+function computeAdaptiveZoom(vw: number): number {
+  return vw < 520 ? 0.78 : vw < 760 ? 0.86 : 1.0;
+}
+
+function detectTouchMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 820;
+}
+
 export const GameCanvas: React.FC<GameCanvasProps> = ({
   mapData,
   gameState,
@@ -90,9 +104,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   // Mutable simulation refs so canvas runs at silky 60fps without React re-renders
   const playerPosRef = useRef<Vec2>({ ...gameState.playerPos });
   const playerDirRef = useRef<Vec2>({ ...gameState.playerDir });
+  // Camera ref stores world-space camera CENTER (zoom-independent)
   const camRef = useRef<Vec2>({
-    x: gameState.playerPos.x - 600,
-    y: gameState.playerPos.y - 360,
+    x: gameState.playerPos.x,
+    y: gameState.playerPos.y,
   });
   const keysRef = useRef<Set<string>>(new Set());
   const clickTargetRef = useRef<{
@@ -110,6 +125,53 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const lastBellNonceRef = useRef<number | null>(null);
   const lastBubbleNonceRef = useRef<number | null>(null);
   const viewSizeRef = useRef<{ w: number; h: number }>({ w: 1280, h: 720 });
+  const zoomRef = useRef<number>(1.0);
+
+  // Touch / mobile mode & virtual joystick refs (zero re-renders during drag)
+  const [isTouchMode, setIsTouchMode] = useState<boolean>(detectTouchMode);
+  const isTouchModeRef = useRef<boolean>(isTouchMode);
+  isTouchModeRef.current = isTouchMode;
+
+  const joyBaseRef = useRef<HTMLDivElement | null>(null);
+  const joyKnobRef = useRef<HTMLDivElement | null>(null);
+  const joyVecRef = useRef<Vec2>({ x: 0, y: 0 });
+  const joyPointerIdRef = useRef<number | null>(null);
+  const joyCenterRef = useRef<Vec2>({ x: 0, y: 0 });
+  const [joyActive, setJoyActive] = useState(false);
+
+  const resetJoystick = () => {
+    joyPointerIdRef.current = null;
+    joyVecRef.current = { x: 0, y: 0 };
+    setJoyActive(false);
+    const knob = joyKnobRef.current;
+    if (knob) {
+      knob.style.transition = 'transform 140ms cubic-bezier(0.22, 1, 0.36, 1)';
+      knob.style.transform = 'translate3d(0px, 0px, 0)';
+    }
+  };
+
+  useEffect(() => {
+    const mq = window.matchMedia('(pointer: coarse)');
+    const update = () => {
+      const next = mq.matches || window.innerWidth <= 820;
+      setIsTouchMode(next);
+      isTouchModeRef.current = next;
+    };
+    update();
+    window.addEventListener('resize', update);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', update);
+      return () => {
+        window.removeEventListener('resize', update);
+        mq.removeEventListener('change', update);
+      };
+    }
+    mq.addListener(update);
+    return () => {
+      window.removeEventListener('resize', update);
+      mq.removeListener(update);
+    };
+  }, []);
 
   // Latest props mirrored in refs for the RAF loop
   const propsRef = useRef({
@@ -193,9 +255,18 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     playerPosRef.current = { ...teleportTarget.pos };
     clickTargetRef.current = null;
     const { w, h } = viewSizeRef.current;
+    const zoom = zoomRef.current;
+    const halfW = w / zoom / 2;
+    const halfH = h / zoom / 2;
     camRef.current = {
-      x: Math.max(0, Math.min(mapData.width - w, teleportTarget.pos.x - w / 2)),
-      y: Math.max(0, Math.min(mapData.height - h, teleportTarget.pos.y - h / 2)),
+      x:
+        halfW * 2 >= mapData.width
+          ? mapData.width / 2
+          : Math.max(halfW, Math.min(mapData.width - halfW, teleportTarget.pos.x)),
+      y:
+        halfH * 2 >= mapData.height
+          ? mapData.height / 2
+          : Math.max(halfH, Math.min(mapData.height - halfH, teleportTarget.pos.y)),
     };
     propsRef.current.onPlayerMove({ ...playerPosRef.current }, { ...playerDirRef.current });
   }, [teleportTarget, mapData.width, mapData.height]);
@@ -304,13 +375,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     };
   }, []);
 
-  // Clear keys when paused
+  // Clear keys & joystick when paused, not playing, or leaving touch mode
   useEffect(() => {
+    if (paused || gameState.phase !== 'playing' || !isTouchMode) {
+      resetJoystick();
+    }
     if (paused) {
       keysRef.current.clear();
       clickTargetRef.current = null;
     }
-  }, [paused]);
+  }, [paused, gameState.phase, isTouchMode]);
 
   // Main 60fps simulation & rendering loop
   useEffect(() => {
@@ -329,6 +403,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       const w = Math.max(320, Math.floor(rect.width));
       const h = Math.max(240, Math.floor(rect.height));
       viewSizeRef.current = { w, h };
+      zoomRef.current = computeAdaptiveZoom(w);
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       canvas.style.width = `${w}px`;
@@ -341,8 +416,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
     // Center camera immediately on spawn
     camRef.current = {
-      x: playerPosRef.current.x - viewSizeRef.current.w / 2,
-      y: playerPosRef.current.y - viewSizeRef.current.h / 2,
+      x: playerPosRef.current.x,
+      y: playerPosRef.current.y,
     };
 
     let rafId = 0;
@@ -372,7 +447,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       if (!isPaused && gs.phase === 'playing') {
         let vx = 0;
         let vy = 0;
+        let moveMag = 1;
         const ks = keysRef.current;
+        const joy = joyVecRef.current;
         if (ks.has('arrowleft') || ks.has('a')) vx -= 1;
         if (ks.has('arrowright') || ks.has('d')) vx += 1;
         if (ks.has('arrowup') || ks.has('w')) vy -= 1;
@@ -384,12 +461,21 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           const len = Math.hypot(vx, vy);
           vx /= len;
           vy /= len;
+        } else if (joy.x !== 0 || joy.y !== 0) {
+          const jLen = Math.hypot(joy.x, joy.y);
+          vx = joy.x / jLen;
+          vy = joy.y / jLen;
+          moveMag = Math.min(1, jLen);
+          clickTargetRef.current = null;
+        }
+
+        if (vx !== 0 || vy !== 0) {
           isMoving = true;
           playerDirRef.current = { x: vx, y: vy };
           playerPosRef.current = resolveMove(
             playerPosRef.current,
-            vx * speed * dt,
-            vy * speed * dt,
+            vx * speed * moveMag * dt,
+            vy * speed * moveMag * dt,
             13,
             md
           );
@@ -462,29 +548,37 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       // Advance world life simulation (even on title screen for living village diorama!)
       sim.update(dt, playerPosRef.current);
 
-      // Smoothly follow player (or gently pan on title screen)
+      // Smoothly follow player (or gently pan on title screen) using zoomed camera center
       const { w: vw, h: vh } = viewSizeRef.current;
-      let targetCamX = playerPosRef.current.x - vw / 2;
-      let targetCamY = playerPosRef.current.y - vh / 2;
+      const zoom = zoomRef.current;
+      const visW = vw / zoom;
+      const visH = vh / zoom;
+      const halfW = visW / 2;
+      const halfH = visH / 2;
+
+      let targetCenterX = playerPosRef.current.x;
+      let targetCenterY = playerPosRef.current.y;
       if (gs.phase === 'title') {
-        targetCamX = 1360 + Math.sin(sim.time * 0.12) * 320 - vw / 2;
-        targetCamY = 930 + Math.cos(sim.time * 0.09) * 140 - vh / 2;
+        targetCenterX = 1360 + Math.sin(sim.time * 0.12) * 320;
+        targetCenterY = 930 + Math.cos(sim.time * 0.09) * 140;
       }
 
-      // Clamp camera nicely to world bounds (center if viewport larger than map)
-      const clampAxis = (val: number, maxWorld: number, viewLen: number) => {
-        if (viewLen >= maxWorld) return (maxWorld - viewLen) / 2;
-        return Math.max(0, Math.min(maxWorld - viewLen, val));
+      // Clamp camera center cleanly to world bounds (center if zoomed view >= world)
+      const clampCenterAxis = (val: number, maxWorld: number, halfView: number) => {
+        if (halfView * 2 >= maxWorld) return maxWorld / 2;
+        return Math.max(halfView, Math.min(maxWorld - halfView, val));
       };
-      targetCamX = clampAxis(targetCamX, md.width, vw);
-      targetCamY = clampAxis(targetCamY, md.height, vh);
+      targetCenterX = clampCenterAxis(targetCenterX, md.width, halfW);
+      targetCenterY = clampCenterAxis(targetCenterY, md.height, halfH);
 
       const lerp = 1 - Math.exp(-dt * 7.5);
-      camRef.current.x += (targetCamX - camRef.current.x) * lerp;
-      camRef.current.y += (targetCamY - camRef.current.y) * lerp;
+      camRef.current.x += (targetCenterX - camRef.current.x) * lerp;
+      camRef.current.y += (targetCenterY - camRef.current.y) * lerp;
 
-      const camX = camRef.current.x;
-      const camY = camRef.current.y;
+      const camCenterX = camRef.current.x;
+      const camCenterY = camRef.current.y;
+      const camLeft = camCenterX - halfW;
+      const camTop = camCenterY - halfH;
 
       // Nearest interactive prompt check
       const nearest =
@@ -501,7 +595,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       if (ts - lastCompassTimeRef.current > 110) {
         lastCompassTimeRef.current = ts;
         if (!isPaused && gs.phase === 'playing') {
-          setCompass(computeEdgeCompass(gs, md, npcs, camX, camY, vw, vh));
+          setCompass(
+            computeEdgeCompass(
+              gs,
+              md,
+              npcs,
+              camCenterX,
+              camCenterY,
+              vw,
+              vh,
+              zoom,
+              isTouchModeRef.current
+            )
+          );
         } else {
           setCompass(null);
         }
@@ -516,10 +622,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       ctx.fillRect(0, 0, vw, vh);
 
       ctx.save();
-      ctx.translate(-camX, -camY);
+      ctx.translate(vw / 2 - camCenterX * zoom, vh / 2 - camCenterY * zoom);
+      ctx.scale(zoom, zoom);
 
       // 1. Static cached cartographic world
-      renderer.drawBase(ctx, md, gs.timeOfDay, camX, camY, vw, vh);
+      renderer.drawBase(ctx, md, gs.timeOfDay, camLeft, camTop, visW, visH);
 
       // 2. Animated Labe river + ferry + steamer
       renderer.drawRiver(ctx, md, sim.time);
@@ -588,12 +695,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       for (const d of drawables) d.draw();
 
       // 8. Swaying trees, waving flags, chimney smoke, street signs & atmospheric glaze
-      renderer.drawForegroundWorld(ctx, md, gs.timeOfDay, sim.time, camX, camY, vw, vh);
+      renderer.drawForegroundWorld(ctx, md, gs.timeOfDay, sim.time, camLeft, camTop, visW, visH);
 
-      // 9. Speech bubbles crisp above trees & tint
+      // 9. Speech bubbles crisp above trees & tint (using exact zoomed transform)
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.translate(-camX, -camY);
+      ctx.translate(vw / 2 - camCenterX * zoom, vh / 2 - camCenterY * zoom);
+      ctx.scale(zoom, zoom);
       sim.drawBubbles(ctx, npcs);
       ctx.restore();
 
@@ -608,14 +716,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     };
   }, [mapData]);
 
-  // Pointer click/tap handler on canvas
+  // Pointer click/tap handler on canvas (exact inverse of adaptive zoom transform)
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (paused || gameState.phase !== 'playing') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const wx = e.clientX - rect.left + camRef.current.x;
-    const wy = e.clientY - rect.top + camRef.current.y;
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const { w: vw, h: vh } = viewSizeRef.current;
+    const zoom = zoomRef.current;
+    const wx = camRef.current.x + (sx - vw / 2) / zoom;
+    const wy = camRef.current.y + (sy - vh / 2) / zoom;
 
     // Clicking directly on an NPC walks there and auto-talks!
     for (const id of Object.keys(npcPositions) as NpcId[]) {
@@ -652,6 +765,76 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     clickTargetRef.current = { pos: { x: wx, y: wy } };
   };
 
+  // Virtual analog joystick pointer handlers (DOM-ref transform for silky 60fps)
+  const updateJoystickFromClient = (clientX: number, clientY: number) => {
+    const cx = joyCenterRef.current.x;
+    const cy = joyCenterRef.current.y;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > JOY_MAX_RADIUS) {
+      dx = (dx / dist) * JOY_MAX_RADIUS;
+      dy = (dy / dist) * JOY_MAX_RADIUS;
+    }
+
+    const knob = joyKnobRef.current;
+    if (knob) {
+      knob.style.transition = 'none';
+      knob.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    }
+
+    const rawMag = Math.min(1, dist / JOY_MAX_RADIUS);
+    if (rawMag < JOY_DEADZONE || dist < 0.001) {
+      joyVecRef.current = { x: 0, y: 0 };
+    } else {
+      const scaled = (rawMag - JOY_DEADZONE) / (1 - JOY_DEADZONE);
+      joyVecRef.current = {
+        x: ((clientX - cx) / dist) * scaled,
+        y: ((clientY - cy) / dist) * scaled,
+      };
+    }
+  };
+
+  const handleJoyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (joyPointerIdRef.current !== null) return;
+    const base = joyBaseRef.current;
+    if (!base) return;
+    const rect = base.getBoundingClientRect();
+    joyCenterRef.current = {
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+    };
+    joyPointerIdRef.current = e.pointerId;
+    clickTargetRef.current = null;
+    setJoyActive(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture unavailable
+    }
+    updateJoystickFromClient(e.clientX, e.clientY);
+  };
+
+  const handleJoyPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    if (e.pointerId !== joyPointerIdRef.current) return;
+    updateJoystickFromClient(e.clientX, e.clientY);
+  };
+
+  const handleJoyPointerUpOrCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    if (e.pointerId !== joyPointerIdRef.current) return;
+    resetJoystick();
+  };
+
+  const stopControlEvent = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
+  };
+
+  const showTouchControls = isTouchMode && gameState.phase === 'playing' && !paused;
+
   return (
     <div
       ref={containerRef}
@@ -665,6 +848,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         backgroundColor: '#9fb874',
       }}
     >
+      <style>{`
+        @keyframes vbActionPulse {
+          0%, 100% { box-shadow: 0 8px 24px rgba(45, 107, 78, 0.34), 0 0 0 0 rgba(242, 184, 48, 0.55); transform: scale(1); }
+          50% { box-shadow: 0 10px 28px rgba(45, 107, 78, 0.42), 0 0 0 8px rgba(242, 184, 48, 0); transform: scale(1.045); }
+        }
+      `}</style>
+
       <canvas
         ref={canvasRef}
         onPointerDown={handlePointerDown}
@@ -672,6 +862,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           display: 'block',
           width: '100%',
           height: '100%',
+          touchAction: 'none',
           cursor: paused ? 'default' : 'pointer',
         }}
       />
@@ -687,18 +878,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             pointerEvents: 'none',
             display: 'flex',
             alignItems: 'center',
-            gap: 6,
+            gap: isTouchMode ? 5 : 6,
             background: 'rgba(255, 250, 236, 0.94)',
             border: '2px solid #c98622',
             borderRadius: 999,
-            padding: '5px 11px 5px 8px',
+            padding: isTouchMode ? '4px 9px 4px 6px' : '5px 11px 5px 8px',
             boxShadow: '0 6px 18px rgba(48, 36, 16, 0.22)',
             color: '#2d2418',
             fontFamily: '"Plus Jakarta Sans", sans-serif',
-            fontSize: 12,
+            fontSize: isTouchMode ? 11 : 12,
             fontWeight: 700,
             zIndex: 8,
             whiteSpace: 'nowrap',
+            maxWidth: 'calc(100% - 28px)',
           }}
         >
           <span
@@ -706,26 +898,29 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              width: 20,
-              height: 20,
+              width: isTouchMode ? 18 : 20,
+              height: isTouchMode ? 18 : 20,
               borderRadius: '50%',
               background: '#f2b830',
               color: '#3a2408',
-              fontSize: 12,
+              fontSize: isTouchMode ? 11 : 12,
               fontWeight: 800,
               transform: `rotate(${(compass.angle * 180) / Math.PI}deg)`,
+              flexShrink: 0,
             }}
           >
             ➤
           </span>
           <span>{compass.icon}</span>
           <span>{compass.label}</span>
-          <span style={{ color: '#8a6220', fontSize: 11 }}>{compass.distMeters} m</span>
+          <span style={{ color: '#8a6220', fontSize: isTouchMode ? 10 : 11 }}>
+            {compass.distMeters} m
+          </span>
         </div>
       )}
 
-      {/* Sleek Contextual Interaction Pill */}
-      {prompt && !paused && gameState.phase === 'playing' && (
+      {/* Desktop: Classic Sleek Contextual [E] Interaction Pill */}
+      {!isTouchMode && prompt && !paused && gameState.phase === 'playing' && (
         <button
           type="button"
           onClick={() => triggerInteract(prompt)}
@@ -771,6 +966,296 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           <span style={{ fontSize: 16 }}>{prompt.icon}</span>
           <span>{prompt.label}</span>
         </button>
+      )}
+
+      {/* Mobile / Touch: Virtual Analog Joystick (bottom-left) */}
+      {showTouchControls && (
+        <div
+          ref={joyBaseRef}
+          onPointerDown={handleJoyPointerDown}
+          onPointerMove={handleJoyPointerMove}
+          onPointerUp={handleJoyPointerUpOrCancel}
+          onPointerCancel={handleJoyPointerUpOrCancel}
+          onLostPointerCapture={handleJoyPointerUpOrCancel}
+          onContextMenu={(e) => e.preventDefault()}
+          aria-label="Ovládání pohybu"
+          style={{
+            position: 'absolute',
+            left: 'max(16px, env(safe-area-inset-left))',
+            bottom: 'max(18px, env(safe-area-inset-bottom))',
+            width: JOY_SIZE,
+            height: JOY_SIZE,
+            borderRadius: '50%',
+            background: joyActive
+              ? 'rgba(255, 250, 236, 0.84)'
+              : 'rgba(255, 250, 236, 0.68)',
+            border: '2px solid rgba(36, 28, 21, 0.2)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
+            boxShadow: '0 8px 24px rgba(36, 28, 21, 0.2), inset 0 1px 0 rgba(255,255,255,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            touchAction: 'none',
+            zIndex: 12,
+            transition: 'background 120ms ease',
+          }}
+        >
+          {/* Subtle inner guide ring */}
+          <div
+            style={{
+              position: 'absolute',
+              inset: 18,
+              borderRadius: '50%',
+              border: '1px dashed rgba(36, 28, 21, 0.14)',
+              pointerEvents: 'none',
+            }}
+          />
+          {/* Subtle compass cross ticks */}
+          <div
+            style={{
+              position: 'absolute',
+              top: 7,
+              left: '50%',
+              width: 2,
+              height: 8,
+              marginLeft: -1,
+              borderRadius: 2,
+              background: 'rgba(36, 28, 21, 0.24)',
+              pointerEvents: 'none',
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 7,
+              left: '50%',
+              width: 2,
+              height: 8,
+              marginLeft: -1,
+              borderRadius: 2,
+              background: 'rgba(36, 28, 21, 0.24)',
+              pointerEvents: 'none',
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              left: 7,
+              top: '50%',
+              width: 8,
+              height: 2,
+              marginTop: -1,
+              borderRadius: 2,
+              background: 'rgba(36, 28, 21, 0.24)',
+              pointerEvents: 'none',
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              right: 7,
+              top: '50%',
+              width: 8,
+              height: 2,
+              marginTop: -1,
+              borderRadius: 2,
+              background: 'rgba(36, 28, 21, 0.24)',
+              pointerEvents: 'none',
+            }}
+          />
+          {/* Draggable Thumb Knob */}
+          <div
+            ref={joyKnobRef}
+            style={{
+              width: JOY_KNOB_SIZE,
+              height: JOY_KNOB_SIZE,
+              borderRadius: '50%',
+              background: joyActive
+                ? 'radial-gradient(circle at 35% 32%, #ffffff 0%, #dbeaf5 48%, #8fb9d6 100%)'
+                : 'radial-gradient(circle at 35% 32%, #fffdf7 0%, #eaf2f8 52%, #bfd6e8 100%)',
+              border: '2.5px solid #2b6496',
+              boxShadow: joyActive
+                ? '0 6px 14px rgba(27, 62, 92, 0.34), inset 0 2px 3px rgba(255,255,255,0.85)'
+                : '0 4px 10px rgba(36, 28, 21, 0.24), inset 0 2px 3px rgba(255,255,255,0.85)',
+              transform: 'translate3d(0px, 0px, 0)',
+              willChange: 'transform',
+              pointerEvents: 'none',
+            }}
+          />
+        </div>
+      )}
+
+      {/* Mobile / Touch: Right-thumb Ergonomic Action Cluster (bottom-right) */}
+      {showTouchControls && (
+        <div
+          onPointerDown={stopControlEvent}
+          style={{
+            position: 'absolute',
+            right: 'max(16px, env(safe-area-inset-right))',
+            bottom: 'max(18px, env(safe-area-inset-bottom))',
+            width: 132,
+            height: 132,
+            pointerEvents: 'none',
+            zIndex: 12,
+          }}
+        >
+          {/* Short label pill right above active interaction cluster */}
+          {prompt && (
+            <div
+              style={{
+                position: 'absolute',
+                right: 0,
+                bottom: 122,
+                maxWidth: 168,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                padding: '4px 10px',
+                borderRadius: 999,
+                background: 'rgba(255, 250, 236, 0.95)',
+                border: '1.5px solid #2d6b4e',
+                boxShadow: '0 4px 14px rgba(42, 32, 16, 0.22)',
+                color: '#241c15',
+                fontFamily: '"Plus Jakarta Sans", sans-serif',
+                fontSize: 11,
+                fontWeight: 800,
+                pointerEvents: 'none',
+              }}
+            >
+              {prompt.label}
+            </div>
+          )}
+
+          {/* Secondary: Bell Ring button (upper-left arc) */}
+          <button
+            type="button"
+            onPointerDown={stopControlEvent}
+            onClick={(e) => {
+              e.stopPropagation();
+              performBellRing();
+            }}
+            aria-label="Zazvonit na zvonek"
+            style={{
+              position: 'absolute',
+              right: 64,
+              bottom: 66,
+              width: 48,
+              height: 48,
+              borderRadius: '50%',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 21,
+              background: 'rgba(255, 250, 236, 0.8)',
+              border: '2px solid rgba(185, 125, 34, 0.45)',
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)',
+              boxShadow: '0 6px 16px rgba(36, 28, 21, 0.2)',
+              cursor: 'pointer',
+              pointerEvents: 'auto',
+              touchAction: 'none',
+              padding: 0,
+            }}
+          >
+            🔔
+          </button>
+
+          {/* Secondary: Bike Toggle button (left arc) */}
+          <button
+            type="button"
+            onPointerDown={stopControlEvent}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!gameState.bikeUnlocked) return;
+              soundEngine.playClick();
+              onToggleBike();
+            }}
+            aria-label={
+              !gameState.bikeUnlocked
+                ? 'Kolo zatím zamčené'
+                : gameState.onBike
+                  ? 'Sesednout z kola'
+                  : 'Nasednout na kolo'
+            }
+            style={{
+              position: 'absolute',
+              right: 76,
+              bottom: 6,
+              width: 48,
+              height: 48,
+              borderRadius: '50%',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 21,
+              background: gameState.bikeUnlocked
+                ? gameState.onBike
+                  ? 'rgba(219, 234, 245, 0.92)'
+                  : 'rgba(255, 250, 236, 0.8)'
+                : 'rgba(240, 235, 224, 0.56)',
+              border: gameState.bikeUnlocked
+                ? gameState.onBike
+                  ? '2px solid #2b6496'
+                  : '2px solid rgba(36, 28, 21, 0.25)'
+                : '2px solid rgba(36, 28, 21, 0.14)',
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)',
+              boxShadow: gameState.bikeUnlocked
+                ? '0 6px 16px rgba(36, 28, 21, 0.2)'
+                : '0 4px 10px rgba(36, 28, 21, 0.12)',
+              opacity: gameState.bikeUnlocked ? 1 : 0.58,
+              cursor: gameState.bikeUnlocked ? 'pointer' : 'default',
+              pointerEvents: 'auto',
+              touchAction: 'none',
+              padding: 0,
+            }}
+          >
+            {gameState.bikeUnlocked ? (gameState.onBike ? '🚲' : '🥾') : '🔒'}
+          </button>
+
+          {/* Primary: Large Action / Talk button */}
+          <button
+            type="button"
+            onPointerDown={stopControlEvent}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (prompt) triggerInteract(prompt);
+            }}
+            aria-label={prompt ? prompt.label : 'Interakce'}
+            style={{
+              position: 'absolute',
+              right: 0,
+              bottom: 0,
+              width: 64,
+              height: 64,
+              borderRadius: '50%',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: prompt ? 26 : 23,
+              background: prompt
+                ? 'linear-gradient(145deg, #ffe17d 0%, #f0b12a 58%, #348a5f 140%)'
+                : 'rgba(255, 250, 236, 0.56)',
+              border: prompt ? '3px solid #2d6b4e' : '2px solid rgba(36, 28, 21, 0.18)',
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)',
+              boxShadow: prompt
+                ? '0 8px 24px rgba(45, 107, 78, 0.34)'
+                : '0 4px 12px rgba(36, 28, 21, 0.14)',
+              color: prompt ? '#241c15' : '#6c604c',
+              opacity: prompt ? 1 : 0.62,
+              cursor: prompt ? 'pointer' : 'default',
+              pointerEvents: 'auto',
+              touchAction: 'none',
+              padding: 0,
+              animation: prompt ? 'vbActionPulse 1.7s ease-in-out infinite' : 'none',
+              transition: 'background 140ms ease, border-color 140ms ease, opacity 140ms ease',
+            }}
+          >
+            {prompt ? prompt.icon : '💬'}
+          </button>
+        </div>
       )}
     </div>
   );
@@ -821,10 +1306,12 @@ function computeEdgeCompass(
   gs: GameState,
   mapData: WorldMapData,
   npcPositions: Record<NpcId, Vec2>,
-  camX: number,
-  camY: number,
+  camCenterX: number,
+  camCenterY: number,
   viewW: number,
-  viewH: number
+  viewH: number,
+  zoom: number,
+  isTouchMode: boolean
 ): CompassState | null {
   let targetPos: Vec2 | null = null;
   let label = '';
@@ -860,15 +1347,28 @@ function computeEdgeCompass(
 
   if (!targetPos) return null;
 
-  // Screen coordinates of target
-  const sx = targetPos.x - camX;
-  const sy = targetPos.y - camY;
-  const marginX = 94;
-  const marginTop = 88;
-  const marginBottom = 104;
+  // Screen coordinates of target using zoomed viewport bounds (halfW = vw / zoom / 2)
+  const halfW = viewW / zoom / 2;
+  const halfH = viewH / zoom / 2;
+  const relX = targetPos.x - camCenterX;
+  const relY = targetPos.y - camCenterY;
+  const sx = viewW / 2 + relX * zoom;
+  const sy = viewH / 2 + relY * zoom;
 
-  // Hide compass if target is already comfortably inside viewport
-  if (sx >= 56 && sx <= viewW - 56 && sy >= 56 && sy <= viewH - 56) {
+  const marginX = isTouchMode ? 68 : 94;
+  const marginTop = isTouchMode ? 104 : 88;
+  const marginBottom = isTouchMode ? 174 : 104;
+
+  // Hide compass if target is already comfortably inside visible zoomed viewport
+  const padX = isTouchMode ? 44 / zoom : 56 / zoom;
+  const padTop = isTouchMode ? 88 / zoom : 56 / zoom;
+  const padBottom = isTouchMode ? 154 / zoom : 56 / zoom;
+  if (
+    relX >= -halfW + padX &&
+    relX <= halfW - padX &&
+    relY >= -halfH + padTop &&
+    relY <= halfH - padBottom
+  ) {
     return null;
   }
 
