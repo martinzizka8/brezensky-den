@@ -12,7 +12,6 @@ interface HudProps {
   onOpenMap: () => void;
   onOpenJournal: () => void;
   onToggleBike: () => void;
-  onRingBell: () => void;
   onFocusActiveQuest: () => void;
 }
 
@@ -72,7 +71,6 @@ export const Hud: React.FC<HudProps> = ({
   onOpenMap,
   onOpenJournal,
   onToggleBike,
-  onRingBell,
   onFocusActiveQuest,
 }) => {
   const hero = HEROES[gameState.heroId];
@@ -332,16 +330,6 @@ export const Hud: React.FC<HudProps> = ({
           >
             <span>{gameState.onBike ? '🚲' : '🥾'}</span>
             <span>{gameState.bikeUnlocked ? (gameState.onBike ? 'Na kole (B)' : 'Pěšky (B)') : 'Kolo 🔒'}</span>
-          </button>
-
-          <button
-            type="button"
-            className="hud-toggle-btn"
-            onClick={onRingBell}
-            title="Zazvonit zvonkem na kolemjdoucí (F)"
-          >
-            <span>🔔</span>
-            <span>Zvonek (F)</span>
           </button>
 
           {gameState.inventory.length > 0 && (

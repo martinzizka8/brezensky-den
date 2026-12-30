@@ -129,8 +129,10 @@ export const EndingModal: React.FC<EndingModalProps> = ({
               <div className="ending-stat-label">Tajných pokladů</div>
             </div>
             <div className="ending-stat">
-              <div className="ending-stat-value">🔔 {gameState.bellRings}×</div>
-              <div className="ending-stat-label">Zazvonění</div>
+              <div className="ending-stat-value">
+                {gameState.discoveredLandmarks.length} / {Object.keys(POSTCARDS).length}
+              </div>
+              <div className="ending-stat-label">Objevených míst</div>
             </div>
             <div className="ending-stat">
               <div className="ending-stat-value" style={{ fontSize: 15, paddingTop: 6 }}>

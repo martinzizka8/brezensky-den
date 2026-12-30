@@ -169,7 +169,6 @@ export default function App() {
   const [teleportTarget, setTeleportTarget] = useState<{ pos: Vec2; nonce: number } | null>(
     null,
   );
-  const [bellTriggerNonce, setBellTriggerNonce] = useState(0);
   const [bubbleEvent, setBubbleEvent] = useState<{
     npcId: NpcId;
     text: string;
@@ -178,7 +177,6 @@ export default function App() {
 
   const toastCounter = useRef(0);
   const lastToastRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
-  const bellNonceRef = useRef(0);
   const teleportNonceRef = useRef(0);
   const bubbleNonceRef = useRef(0);
 
@@ -282,45 +280,11 @@ export default function App() {
       const nextBike = !prev.onBike;
       pushToast(
         nextBike ? 'Nasedli jste na kolo!' : 'Sesedli jste z kola',
-        nextBike ? 'Cinkněte si na kolemjdoucí klávesou F.' : 'Jdete pěšky.',
+        nextBike ? 'Jede se rychleji po všech cestách ve Velkém Březně!' : 'Jdete pěšky.',
         nextBike ? '🚲' : '🥾',
         'info',
       );
       return { ...prev, onBike: nextBike };
-    });
-  }, [pushToast]);
-
-  const handleRingBell = useCallback(() => {
-    soundEngine.unlock();
-    soundEngine.playBell();
-    bellNonceRef.current += 1;
-    setBellTriggerNonce(bellNonceRef.current);
-
-    setGameState((prev) => {
-      const rings = prev.bellRings + 1;
-      // Find closest NPC within generous radius
-      let closestNpc: NpcId | null = null;
-      let bestDist = 280;
-      for (const id of Object.keys(NPCS) as NpcId[]) {
-        const anchor = mapData.anchors[NPCS[id].landmarkId];
-        if (!anchor) continue;
-        const dist = Math.hypot(prev.playerPos.x - anchor.interactPos.x, prev.playerPos.y - anchor.interactPos.y);
-        if (dist < bestDist) {
-          bestDist = dist;
-          closestNpc = id;
-        }
-      }
-
-      if (closestNpc) {
-        const npcDef = NPCS[closestNpc];
-        const line = npcDef.bellReactions[rings % npcDef.bellReactions.length];
-        bubbleNonceRef.current += 1;
-        setBubbleEvent({ npcId: closestNpc, text: line, nonce: bubbleNonceRef.current });
-        pushToast(`${npcDef.name}:`, line, '🔔', 'funny');
-      } else if (rings % 4 === 1) {
-        pushToast('Cink-cink!', 'Zámečtí holubi se vzlétli podívat, kdo jede.', '🔔', 'funny');
-      }
-      return { ...prev, bellRings: rings };
     });
   }, [pushToast]);
 
@@ -819,12 +783,10 @@ export default function App() {
           onInteractNpc={handleInteractNpc}
           onCollectItem={handleCollectItem}
           onDiscoverLandmark={handleDiscoverLandmark}
-          onRingBell={handleRingBell}
           onToggleBike={handleToggleBike}
           onPinQuest={handlePinQuest}
           paused={isPaused}
           teleportTarget={teleportTarget}
-          bellTriggerNonce={bellTriggerNonce}
           bubbleEvent={bubbleEvent}
         />
       </div>
@@ -838,7 +800,6 @@ export default function App() {
         onOpenMap={() => setJournalTab('map')}
         onOpenJournal={() => setJournalTab('quests')}
         onToggleBike={handleToggleBike}
-        onRingBell={handleRingBell}
         onFocusActiveQuest={() => setJournalTab('quests')}
       />
 

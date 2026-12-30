@@ -171,9 +171,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <span className="kbd">B</span> kolo
           </span>
           <span>
-            <span className="kbd">F</span> zvonek
-          </span>
-          <span>
             <span className="kbd">M</span> mapa
           </span>
           <span>

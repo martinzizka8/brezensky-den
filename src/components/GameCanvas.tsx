@@ -31,12 +31,10 @@ export interface GameCanvasProps {
   onInteractNpc: (npcId: NpcId) => void;
   onCollectItem: (collectibleId: CollectibleId) => void;
   onDiscoverLandmark: (landmarkId: LandmarkId) => void;
-  onRingBell: (hitNpcIds: NpcId[]) => void;
   onToggleBike: () => void;
   onPinQuest?: (questId: QuestId) => void;
   paused: boolean;
   teleportTarget?: { pos: Vec2; nonce: number } | null;
-  bellTriggerNonce?: number;
   bubbleEvent?: { npcId: NpcId; text: string; nonce: number } | null;
 }
 
@@ -108,12 +106,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onInteractNpc,
   onCollectItem,
   onDiscoverLandmark,
-  onRingBell,
   onToggleBike,
   onPinQuest,
   paused,
   teleportTarget,
-  bellTriggerNonce,
   bubbleEvent,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -152,7 +148,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   });
   const discoveredRef = useRef<Set<LandmarkId>>(new Set(gameState.discoveredLandmarks));
   const lastTeleportNonceRef = useRef<number | null>(null);
-  const lastBellNonceRef = useRef<number | null>(null);
   const lastBubbleNonceRef = useRef<number | null>(null);
   const viewSizeRef = useRef<{ w: number; h: number }>({ w: 1280, h: 720 });
   const zoomRef = useRef<number>(1.0);
@@ -219,7 +214,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     onInteractNpc,
     onCollectItem,
     onDiscoverLandmark,
-    onRingBell,
     onToggleBike,
     onPinQuest,
   });
@@ -233,7 +227,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     onInteractNpc,
     onCollectItem,
     onDiscoverLandmark,
-    onRingBell,
     onToggleBike,
     onPinQuest,
   };
@@ -275,29 +268,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     setLocalPinnedNpcId(null);
   }, [gameState.activeQuestId]);
 
-  // Trigger bell ring action (shared by `F` key and HUD bell button)
-  const performBellRing = () => {
-    const sim = simRef.current;
-    const p = playerPosRef.current;
-    const { npcPositions: npcs, onRingBell: cb } = propsRef.current;
-    soundEngine.playBell();
-    sim?.triggerBell(p.x, p.y);
-
-    const hitNpcIds: NpcId[] = [];
-    for (const id of Object.keys(npcs) as NpcId[]) {
-      const np = npcs[id];
-      if (Math.hypot(np.x - p.x, np.y - p.y) <= BELL_RANGE) {
-        hitNpcIds.push(id);
-        const lines = NPCS[id].bellReactions;
-        if (lines && lines.length > 0 && sim) {
-          const line = lines[Math.floor(Math.random() * lines.length)];
-          sim.showBubble(id, line, 3.2);
-        }
-      }
-    }
-    cb(hitNpcIds);
-  };
-
   // Respond to external teleportTarget nonce
   useEffect(() => {
     if (!teleportTarget || teleportTarget.nonce === lastTeleportNonceRef.current) return;
@@ -320,16 +290,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     };
     propsRef.current.onPlayerMove({ ...playerPosRef.current }, { ...playerDirRef.current });
   }, [teleportTarget, mapData.width, mapData.height]);
-
-  // Respond to external bellTriggerNonce
-  useEffect(() => {
-    if (bellTriggerNonce == null || bellTriggerNonce === lastBellNonceRef.current) return;
-    const isInitialMount = lastBellNonceRef.current === null;
-    lastBellNonceRef.current = bellTriggerNonce;
-    if (!isInitialMount && bellTriggerNonce > 0) {
-      performBellRing();
-    }
-  }, [bellTriggerNonce]);
 
   // Respond to external bubbleEvent nonce
   useEffect(() => {
@@ -400,9 +360,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             propsRef.current.onCollectItem(nearest.id as CollectibleId);
           }
         }
-      } else if (k === 'f') {
-        e.preventDefault();
-        performBellRing();
       } else if (k === 'b') {
         if (propsRef.current.gameState.bikeUnlocked) {
           e.preventDefault();
@@ -1496,40 +1453,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               {prompt.label}
             </div>
           )}
-
-          {/* Secondary: Bell Ring button (upper-left arc) */}
-          <button
-            type="button"
-            onPointerDown={stopControlEvent}
-            onClick={(e) => {
-              e.stopPropagation();
-              performBellRing();
-            }}
-            aria-label="Zazvonit na zvonek"
-            style={{
-              position: 'absolute',
-              right: 64,
-              bottom: 66,
-              width: 48,
-              height: 48,
-              borderRadius: '50%',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 21,
-              background: 'rgba(255, 250, 236, 0.8)',
-              border: '2px solid rgba(185, 125, 34, 0.45)',
-              backdropFilter: 'blur(8px)',
-              WebkitBackdropFilter: 'blur(8px)',
-              boxShadow: '0 6px 16px rgba(36, 28, 21, 0.2)',
-              cursor: 'pointer',
-              pointerEvents: 'auto',
-              touchAction: 'none',
-              padding: 0,
-            }}
-          >
-            🔔
-          </button>
 
           {/* Secondary: Bike Toggle button (left arc) */}
           <button
