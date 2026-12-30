@@ -39,7 +39,7 @@ import { MiniGameHost } from './components/minigames/MiniGameHost';
 import { EndingModal } from './components/EndingModal';
 
 const SAVE_KEY = 'velke-brezno-save-v1';
-const CURRENT_MAP_VERSION = 6;
+const CURRENT_MAP_VERSION = 7;
 type SavedGamePayload = GameState & { mapVersion?: number };
 const SIDE_QUESTS: QuestId[] = [
   'q_babicka',
@@ -228,8 +228,8 @@ export default function App() {
     });
     pushToast(
       'Krásné ráno ve Velkém Březně!',
-      'Zajděte za babičkou Květou — čeká u chalupy na Ústecké.',
-      '☀️',
+      'Zajděte za babičkou Květou — čeká u Zahradnictví Kolev v Klášterní 55.',
+      '🌻',
       'quest',
     );
   }, [selectedHero, pushToast]);

@@ -201,7 +201,7 @@ function buildVerifiedAnchors(pitchRect) {
   // Exact real-world GPS coordinates verified directly against OpenStreetMap
   const zamekP = project(50.66248, 14.13854);   // Nový Zámek Velké Březno, Zámecká 63
   const pivovarP = project(50.66520, 14.13885); // Pivovar Březňák, Pivovarská (near Starý zámek 50.66636, 14.13983)
-  const babickaP = project(50.66272, 14.14075); // Klidná chalupa jižně od trati mezi Zámeckou a Školní
+  const babickaP = project(50.66460, 14.14057); // Zahradnictví Kolev, Klášterní 55 (OSM node 2295164811)
   const coopP = project(50.66402, 14.14196);    // Coop Jednota & AlzaBox (OSM node)
   const uradP = project(50.66403, 14.14280);    // Obecní úřad, Děčínská 211 (OSM node)
   const tivoliP = project(50.66606, 14.14402);  // Restaurace Tivoli, Alej sportovců 148 (OSM node)
@@ -236,7 +236,7 @@ function buildVerifiedAnchors(pitchRect) {
   return {
     zamek: makeAnchor('zamek', zamekP, 150, 102, 40, 78),
     pivovar: makeAnchor('pivovar', pivovarP, 156, 100, 96, 12),
-    babicka: makeAnchor('babicka', babickaP, 88, 64, 0, 56),
+    babicka: makeAnchor('babicka', babickaP, 104, 72, 18, 62),
     coop: makeAnchor('coop', coopP, 96, 68, -10, 56),
     urad: makeAnchor('urad', uradP, 104, 72, 10, 58),
     tivoli: makeAnchor('tivoli', tivoliP, 108, 72, -10, 56),

@@ -1444,111 +1444,124 @@ export class WorldRenderer {
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
-    // Lush cozy garden yard enclosed by white picket fence!
-    ctx.fillStyle = '#9fc772';
-    roundRect(ctx, fp.x - 16, fp.y - 10, fp.w + 32, fp.h + 36, 10);
+    // Zahradnictví Kolev (Klášterní 55) — warm gravel yard with flower beds
+    ctx.fillStyle = '#e7dcc2';
+    roundRect(ctx, fp.x - 18, fp.y - 10, fp.w + 36, fp.h + 34, 10);
     ctx.fill();
-
-    // Little stone garden walkway
-    ctx.fillStyle = '#dfd3b6';
-    ctx.fillRect(cx - 10, fp.y + fp.h - 4, 20, 30);
-
-    // Flower beds inside garden
-    const flowers = [
-      { x: fp.x - 2, y: fp.y + fp.h + 8, c: '#f28c9c' },
-      { x: fp.x + 12, y: fp.y + fp.h + 12, c: '#f7d24e' },
-      { x: fp.x + fp.w - 8, y: fp.y + fp.h + 10, c: '#9e7fd4' },
-      { x: fp.x + fp.w + 6, y: fp.y + fp.h + 6, c: '#f28c9c' },
-    ];
-    for (const f of flowers) {
-      ctx.fillStyle = f.c;
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff9d8';
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // White picket fence border with open gate at front path
-    ctx.strokeStyle = '#f8f5ec';
-    ctx.lineWidth = 3.5;
-    ctx.setLineDash([4, 4]);
-    ctx.strokeRect(fp.x - 14, fp.y - 8, fp.w + 28, fp.h + 32);
-    ctx.setLineDash([]);
-    // Gate cutout
-    ctx.fillStyle = '#dfd3b6';
-    ctx.fillRect(cx - 12, fp.y + fp.h + 21, 24, 7);
-
-    // Cottage shadow
-    ctx.fillStyle = 'rgba(48, 52, 34, 0.27)';
-    roundRect(ctx, fp.x + 8 + shDx, fp.y + 8 + shDy, fp.w - 16, fp.h - 14, 4);
-    ctx.fill();
-
-    // Warm cream plastered Czech cottage walls
-    ctx.fillStyle = '#f8f0dc';
-    roundRect(ctx, fp.x + 8, fp.y + 20, fp.w - 16, fp.h - 24, 3);
-    ctx.fill();
-    ctx.strokeStyle = '#99896f';
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = '#9b8b6d';
+    ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Apron-blue wooden window shutters!
-    for (const wx of [fp.x + 24, fp.x + fp.w - 36]) {
-      ctx.fillStyle = '#3c76b5';
-      ctx.fillRect(wx - 4, fp.y + fp.h - 20, 4, 10);
-      ctx.fillRect(wx + 12, fp.y + fp.h - 20, 4, 10);
-      ctx.fillStyle = '#4e677a';
-      ctx.fillRect(wx, fp.y + fp.h - 20, 12, 10);
-    }
-    // Cozy timber door
-    ctx.fillStyle = '#7d4d2c';
-    roundRect(ctx, cx - 8, fp.y + fp.h - 21, 16, 17, 4);
+    // Low wooden garden fence with open front entrance
+    ctx.strokeStyle = '#8b623b';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 4]);
+    ctx.strokeRect(fp.x - 16, fp.y - 8, fp.w + 32, fp.h + 30);
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#e7dcc2';
+    ctx.fillRect(cx - 18, fp.y + fp.h + 18, 36, 8);
+
+    // Greenhouse shadow
+    ctx.fillStyle = 'rgba(46, 56, 40, 0.22)';
+    roundRect(ctx, fp.x + 4 + shDx, fp.y + 4 + shDy, fp.w * 0.62, fp.h - 14, 4);
     ctx.fill();
 
-    // Warm red tiled gable roof
-    ctx.fillStyle = '#c44d35';
-    roundRect(ctx, fp.x + 4, fp.y + 2, fp.w - 8, fp.h - 32, 3);
+    // Glass greenhouse (skleník) with sunny sky reflections!
+    const gx = fp.x + 2;
+    const gy = fp.y + 2;
+    const gw = fp.w * 0.62;
+    const gh = fp.h - 14;
+    ctx.fillStyle = '#cce8f4';
+    roundRect(ctx, gx, gy, gw, gh, 4);
     ctx.fill();
-    ctx.fillStyle = '#d96245';
-    ctx.fillRect(fp.x + 4, fp.y + 2, fp.w - 8, (fp.h - 32) * 0.45);
-    ctx.strokeStyle = '#7a291a';
+    // Diagonal sunlight sheen
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(gx + 10, gy + 2);
+    ctx.lineTo(gx + 26, gy + 2);
+    ctx.lineTo(gx + 12, gy + gh - 2);
+    ctx.lineTo(gx + 2, gy + gh - 2);
+    ctx.closePath();
+    ctx.fill();
+    // Greenhouse mullions & ridge
+    ctx.strokeStyle = '#f8fbfe';
     ctx.lineWidth = 2;
-    ctx.strokeRect(fp.x + 4, fp.y + 2, fp.w - 8, fp.h - 32);
-
-    // Brick chimney
-    ctx.fillStyle = '#8b3e2f';
-    ctx.fillRect(fp.x + 22, fp.y + 8, 12, 12);
-    ctx.strokeStyle = '#53221a';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(fp.x + 22, fp.y + 8, 12, 12);
-
-    // Flowering plum/apricot tree right beside cottage
-    const tx = fp.x - 10;
-    const ty = fp.y + 24;
-    ctx.fillStyle = 'rgba(42, 52, 28, 0.22)';
-    ctx.beginPath();
-    ctx.arc(tx + 5, ty + 7, 17, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#6da650';
-    ctx.beginPath();
-    ctx.arc(tx, ty, 16, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#f9dbe4';
-    for (let a = 0; a < 7; a++) {
+    for (let i = 1; i < 4; i++) {
+      const mx = gx + (gw * i) / 4;
       ctx.beginPath();
-      ctx.arc(
-        tx + Math.cos(a * 0.9) * 8,
-        ty + Math.sin(a * 0.9) * 7,
-        3.6,
-        0,
-        Math.PI * 2
-      );
+      ctx.moveTo(mx, gy);
+      ctx.lineTo(mx, gy + gh);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#47768c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(gx, gy + gh * 0.5);
+    ctx.lineTo(gx + gw, gy + gh * 0.5);
+    ctx.stroke();
+    roundRect(ctx, gx, gy, gw, gh, 4);
+    ctx.stroke();
+
+    // Little green plants visible through glass roof
+    for (let px = gx + 10; px < gx + gw - 6; px += 14) {
+      for (const py of [gy + 16, gy + gh - 15]) {
+        ctx.fillStyle = 'rgba(67, 148, 72, 0.55)';
+        ctx.beginPath();
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Wooden garden shop shed next to greenhouse
+    const sx = gx + gw + 6;
+    const sw = fp.w - gw - 8;
+    const sh = fp.h - 18;
+    ctx.fillStyle = 'rgba(46, 52, 34, 0.24)';
+    roundRect(ctx, sx + shDx, gy + 4 + shDy, sw, sh, 3);
+    ctx.fill();
+    ctx.fillStyle = '#c97b3c';
+    roundRect(ctx, sx, gy + 4, sw, sh, 3);
+    ctx.fill();
+    ctx.fillStyle = '#4d7c3f';
+    roundRect(ctx, sx - 1, gy + 2, sw + 2, sh * 0.52, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#2d4d23';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(sx - 1, gy + 2, sw + 2, sh * 0.52);
+
+    // Rows of colorful flower pots & geraniums in front of greenhouse!
+    const potColors = ['#e11d48', '#f59e0b', '#ec4899', '#8b5cf6', '#ef4444', '#facc15'];
+    for (let i = 0; i < 6; i++) {
+      const fx = fp.x - 6 + i * 18;
+      const fy = fp.y + fp.h + 4 + (i % 2) * 3;
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(fx - 5, fy - 1, 10, 6);
+      ctx.fillStyle = '#4d9c48';
+      ctx.beginPath();
+      ctx.arc(fx, fy - 2, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = potColors[i % potColors.length];
+      ctx.beginPath();
+      ctx.arc(fx - 2, fy - 3, 2.8, 0, Math.PI * 2);
+      ctx.arc(fx + 2, fy - 1, 2.6, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    this.drawBuildingBadge(ctx, cx, fp.y - 16, 'U BABIČKY KVĚTY', '#b94e36');
+    // Sunflower accent by the gate
+    ctx.fillStyle = '#5a8f3d';
+    ctx.beginPath();
+    ctx.arc(fp.x + fp.w + 8, fp.y + 18, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(fp.x + fp.w + 8, fp.y + 18, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#713f12';
+    ctx.beginPath();
+    ctx.arc(fp.x + fp.w + 8, fp.y + 18, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 16, 'ZAHRADNICTVÍ KOLEV', '#2d6a4f');
     ctx.restore();
   }
 

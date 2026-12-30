@@ -51,13 +51,13 @@ export const HEROES: Record<HeroId, HeroDef> = {
 export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   babicka: {
     id: 'babicka',
-    name: 'Babiččina chalupa',
-    shortName: 'U Babičky',
-    address: 'Ústecká ulice, Velké Březno',
-    description: 'Útulný domek se zahrádkou, vůní meruněk a nejpřísnější kontrolou tvarohových koláčů v celém okrese Ústí nad Labem.',
-    icon: '🏡',
-    color: '#c2593f',
-    funFact: 'V zahradách podél Ústecké ulice se pěstuje ovoce už od časů hraběte Chotka — labské údolí má jedno z nejteplejších mikroklimat v severních Čechách.',
+    name: 'Zahradnictví Kolev (babička Květa)',
+    shortName: 'Zahradnictví Kolev',
+    address: 'Klášterní 55, Velké Březno',
+    description: 'Voňavé velkobřezenské zahradnictví se skleníky, muškáty a sazenicemi, kde si babička Květa zrovna vybírá kytky do truhlíků.',
+    icon: '🌻',
+    color: '#2d6a4f',
+    funFact: 'Zahradnictví Kolev sídlí přímo v Klášterní 55 mezi pivovarem a centrem obce — místní sem chodí na sazenice a muškáty každé jaro i léto.',
   },
   coop: {
     id: 'coop',
@@ -195,7 +195,7 @@ export const NPCS: Record<NpcId, NpcDef> = {
   babicka: {
     id: 'babicka',
     name: 'Babička Květa',
-    role: 'Mistryně koláčů & velitelka sobotního plánu',
+    role: 'U Zahradnictví Kolev (Klášterní 55)',
     landmarkId: 'babicka',
     portrait: `${ASSET_BASE}portrait-babicka.jpg`,
     shirtColor: '#9f4f6b',
@@ -603,12 +603,12 @@ export const COLLECTIBLES: CollectibleDef[] = [
 export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   babicka: {
     id: 'babicka',
-    title: 'Babiččina chalupa na Ústecké',
-    subtitle: 'Vůně tvarohu a sobotních rán',
-    realFact: 'Velké Březno leží v úrodném údolí Labe nedaleko Ústí nad Labem. Místní zahrady a sady tradičně těží z mírného klimatu Českého středohoří.',
-    accentColor: '#c2593f',
+    title: 'Zahradnictví Kolev na Klášterní',
+    subtitle: 'Muškáty, skleníky a sobotní ráno',
+    realFact: 'Zahradnictví Kolev na Klášterní 55 patří k oblíbeným zastávkám místních — jen pár kroků od Pivovaru i centra Velkého Března.',
+    accentColor: '#2d6a4f',
     badge: 'DOMOVSKÁ POHLEDNICE',
-    icon: '🏡',
+    icon: '🌻',
   },
   coop: {
     id: 'coop',
@@ -1241,7 +1241,7 @@ export function buildDialogueForNpc(
         intro: {
           id: 'intro',
           speaker: 'npc',
-          text: 'Dobré ráno, zlato! Dneska je ve Velkém Březně velká sobota — u zámku bude slavnost. Jenže bez tvarohového koláče nikdo nemá energii!',
+          text: 'Dobré ráno, zlato! Já si tady v Zahradnictví Kolev ještě vybírám muškáty do truhlíků, jenže na sobotní slavnost nám chybí tvaroh na koláč!',
           mood: 'happy',
           choices: [
             { label: 'Jasně, co mám sehnat?', nextId: 'plan', variant: 'primary' },
