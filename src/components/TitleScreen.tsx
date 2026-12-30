@@ -101,14 +101,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div className="title-enamel-plaque">
           <span>Velké Březno</span>
           <span>•</span>
+          <span>403 23</span>
+          <span>•</span>
           <span>Okres Ústí nad Labem</span>
         </div>
 
-        <h1 className="title-heading">Březenský den</h1>
+        <h1 className="title-heading">Velkobřezenský den</h1>
         <p className="title-subtitle">
-          Prožijte jeden slunečný den ve skutečném Velkém Březně — od babiččina domu na Malé
-          Velebudické přes zámek, nádraží s Hurvínkem, přívoz přes Labe až na letní zámeckou
-          slavnost.
+          Prožij jeden slunečný sobotní den ve skutečném Velkém Březně — od Zahradnictví Kolev v
+          Klášterní přes Coop, obě budovy školy i školku, pivovar, nádraží s Hurvínkem, přívoz
+          napříč Labem a Řopík až na odpolední zámeckou slavnost.
         </p>
 
         <div className="hero-picker" role="radiogroup" aria-label="Výběr postavy">
