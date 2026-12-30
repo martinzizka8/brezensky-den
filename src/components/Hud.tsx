@@ -1,0 +1,382 @@
+import React, { useMemo } from 'react';
+import type { GameState, LandmarkId, ToastMessage, ViewMode, WorldMapData } from '../types/game';
+import { HEROES, ITEMS, LANDMARKS, QUESTS, QUEST_ORDER, TIME_LABELS } from '../data/worldContent';
+import { CharacterAvatar } from './CharacterAvatar';
+
+interface HudProps {
+  mapData: WorldMapData;
+  gameState: GameState;
+  muted: boolean;
+  toasts: ToastMessage[];
+  viewMode?: ViewMode;
+  onToggleViewMode?: () => void;
+  onToggleMute: () => void;
+  onOpenMap: () => void;
+  onOpenJournal: () => void;
+  onToggleBike: () => void;
+  onRingBell: () => void;
+  onFocusActiveQuest: () => void;
+}
+
+function pointsToString(pts: { x: number; y: number }[]): string {
+  return pts.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(' ');
+}
+
+function filterMapWater(polys: WorldMapData['riverPolygons']) {
+  return polys.filter((poly) => {
+    if (poly.id === 'labe-real' || poly.id === 'labe-north-bank') return true;
+    if (poly.points.length < 3) return false;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of poly.points) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    return maxX - minX < 900 && maxY - minY < 500;
+  });
+}
+
+function getQuestTargetLandmark(gameState: GameState): LandmarkId | null {
+  if (!gameState.activeQuestId) return null;
+  const qDef = QUESTS[gameState.activeQuestId];
+  const qState = gameState.quests[gameState.activeQuestId];
+  if (!qDef || !qState || qState.status === 'completed') return null;
+
+  if (qState.status === 'ready') return qDef.landmarkId;
+  if (qDef.id === 'q_babicka') {
+    if (!gameState.inventory.includes('valecek') || !gameState.inventory.includes('tvaroh')) {
+      return 'coop';
+    }
+    return 'babicka';
+  }
+  if (qDef.id === 'q_jiskra') {
+    if (!gameState.inventory.includes('mic_jiskra')) return 'ropik';
+    return 'jiskra';
+  }
+  if (qDef.id === 'q_slavnost') {
+    if (qState.stage < 2 && !gameState.radioVariant) return 'urad';
+    return 'zamek';
+  }
+  return qDef.targetLandmarkId ?? qDef.landmarkId;
+}
+
+export const Hud: React.FC<HudProps> = ({
+  mapData,
+  gameState,
+  muted,
+  toasts,
+  viewMode = '3d',
+  onToggleViewMode,
+  onToggleMute,
+  onOpenMap,
+  onOpenJournal,
+  onToggleBike,
+  onRingBell,
+  onFocusActiveQuest,
+}) => {
+  const hero = HEROES[gameState.heroId];
+  const completedCount = QUEST_ORDER.filter(
+    (qId) => gameState.quests[qId].status === 'completed',
+  ).length;
+  const activeQuest = gameState.activeQuestId ? QUESTS[gameState.activeQuestId] : null;
+  const activeQuestState = gameState.activeQuestId
+    ? gameState.quests[gameState.activeQuestId]
+    : null;
+  const targetLandmarkId = getQuestTargetLandmark(gameState);
+
+  const minimapRoads = useMemo(
+    () => mapData.roads.filter((r) => r.kind === 'main' || r.kind === 'local' || r.kind === 'cycleway'),
+    [mapData.roads],
+  );
+  const minimapWater = useMemo(() => filterMapWater(mapData.riverPolygons), [mapData.riverPolygons]);
+
+  const activeStepText = useMemo(() => {
+    if (!activeQuest || !activeQuestState) return '';
+    if (activeQuestState.status === 'ready') {
+      return `Vraťte se na: ${LANDMARKS[activeQuest.landmarkId].shortName}`;
+    }
+    const idx = Math.min(activeQuestState.stage, activeQuest.steps.length - 1);
+    return activeQuest.steps[Math.max(0, idx)] ?? activeQuest.summary;
+  }, [activeQuest, activeQuestState]);
+
+  const timeInfo = TIME_LABELS[gameState.timeOfDay];
+  const visibleInventory = gameState.inventory.slice(0, 7);
+  const extraInvCount = Math.max(0, gameState.inventory.length - visibleInventory.length);
+
+  return (
+    <div className="hud-layer" aria-label="Herní lišta">
+      {/* Top-left: Hero + Progress + Active Quest */}
+      <div className="hud-top-left">
+        <div className="hud-hero-card hud-interactive">
+          <CharacterAvatar
+            src={hero.portrait}
+            name={hero.name}
+            size={42}
+            fallbackColor={hero.shirtColor}
+            hairColor={hero.hairColor}
+            ring="apricot"
+          />
+          <div className="hud-hero-meta">
+            <div className="hud-hero-name">{hero.name}</div>
+            <div className="hud-badges">
+              <span className="hud-chip chip-apricot">
+                {timeInfo.icon} {timeInfo.label} · {timeInfo.hour}
+              </span>
+              <span className="hud-chip chip-meadow">
+                ✓ {completedCount} / {QUEST_ORDER.length} úkolů
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {activeQuest && activeQuestState && activeQuestState.status !== 'completed' ? (
+          <button
+            type="button"
+            className="hud-quest-chip"
+            onClick={onFocusActiveQuest}
+            title="Otevřít detail úkolu v deníku"
+          >
+            <span style={{ fontSize: 18, lineHeight: 1.1 }}>
+              {activeQuestState.status === 'ready' ? '⭐' : '🧭'}
+            </span>
+            <div>
+              <div className="hud-quest-chip-label">
+                {activeQuestState.status === 'ready' ? 'K odevzdání' : 'Aktivní úkol'}
+              </div>
+              <div className="hud-quest-chip-title">{activeQuest.shortTitle}</div>
+              <div className="hud-quest-chip-step">{activeStepText}</div>
+            </div>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="hud-quest-chip"
+            onClick={onFocusActiveQuest}
+            style={{ borderLeftColor: '#2d6a4f' }}
+          >
+            <span style={{ fontSize: 18, lineHeight: 1.1 }}>🎉</span>
+            <div>
+              <div className="hud-quest-chip-label" style={{ color: '#2d6a4f' }}>
+                Volná procházka
+              </div>
+              <div className="hud-quest-chip-title">Prozkoumejte Velké Březno</div>
+              <div className="hud-quest-chip-step">
+                {completedCount >= QUEST_ORDER.length
+                  ? 'Všechny úkoly jsou splněny!'
+                  : 'Otevřete deník (J) a vyberte si další úkol.'}
+              </div>
+            </div>
+          </button>
+        )}
+      </div>
+
+      {/* Top-center: Toasts */}
+      {toasts.length > 0 && (
+        <div className="toast-stack" aria-live="polite">
+          {toasts.map((toast) => (
+            <div key={toast.id} className={`toast-item kind-${toast.kind}`}>
+              <span className="toast-icon">{toast.icon}</span>
+              <div>
+                <div className="toast-title">{toast.title}</div>
+                {toast.body && <div className="toast-body">{toast.body}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Top-right: Minimap + Buttons */}
+      <div className="hud-top-right">
+        <button
+          type="button"
+          className="hud-minimap-wrap"
+          onClick={onOpenMap}
+          title="Otevřít interaktivní mapu (M)"
+          aria-label="Otevřít interaktivní mapu"
+        >
+          <svg
+            className="hud-minimap-svg"
+            viewBox={`0 0 ${mapData.width} ${mapData.height}`}
+            preserveAspectRatio="xMidYMid meet"
+          >
+            <rect width={mapData.width} height={mapData.height} fill="#dce8cf" />
+            {mapData.parkPolygons.map((poly) => (
+              <polygon
+                key={poly.id}
+                points={pointsToString(poly.points)}
+                fill={poly.kind === 'forest' ? '#95bf99' : '#b8d9a8'}
+                opacity="0.85"
+              />
+            ))}
+            {minimapWater.map((poly) => (
+              <polygon
+                key={poly.id}
+                points={pointsToString(poly.points)}
+                fill="#4fa0c7"
+              />
+            ))}
+            {minimapRoads.map((road) => (
+              <polyline
+                key={road.id}
+                points={pointsToString(road.points)}
+                fill="none"
+                stroke={road.kind === 'main' ? '#e8c488' : '#f7f2e7'}
+                strokeWidth={road.kind === 'main' ? 32 : 14}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))}
+            {mapData.rails.map((rail) => (
+              <polyline
+                key={rail.id}
+                points={pointsToString(rail.points)}
+                fill="none"
+                stroke="#6b635a"
+                strokeWidth="12"
+                strokeDasharray="28 18"
+              />
+            ))}
+            {(Object.keys(mapData.anchors) as LandmarkId[]).map((lmId) => {
+              const anchor = mapData.anchors[lmId];
+              const isTarget = lmId === targetLandmarkId;
+              const isDiscovered = gameState.discoveredLandmarks.includes(lmId);
+              return (
+                <g key={lmId}>
+                  {isTarget && (
+                    <circle
+                      cx={anchor.pos.x}
+                      cy={anchor.pos.y}
+                      r={105}
+                      fill="#f59e0b"
+                      opacity="0.4"
+                      style={{
+                        transformBox: 'fill-box',
+                        transformOrigin: 'center',
+                        animation: 'pulseRing 1.5s ease-in-out infinite',
+                      }}
+                    />
+                  )}
+                  <circle
+                    cx={anchor.pos.x}
+                    cy={anchor.pos.y}
+                    r={isTarget ? 64 : 42}
+                    fill={isTarget ? '#f59e0b' : isDiscovered ? '#1f4e79' : '#9c8e7c'}
+                    stroke="#fffdf7"
+                    strokeWidth={18}
+                  />
+                </g>
+              );
+            })}
+            {/* Player dot */}
+            <circle
+              cx={gameState.playerPos.x}
+              cy={gameState.playerPos.y}
+              r={68}
+              fill="#b5452e"
+              stroke="#fffdf7"
+              strokeWidth={24}
+            />
+          </svg>
+        </button>
+
+        <div className="hud-top-buttons">
+          {onToggleViewMode && (
+            <button
+              type="button"
+              className={`btn-paper hud-btn-icon hud-view-toggle ${viewMode === '3d' ? 'is-3d' : ''}`}
+              onClick={onToggleViewMode}
+              title="Přepnout pohled 3D / 2D (V)"
+              aria-label={`Přepnout pohled, aktuálně ${viewMode === '3d' ? '3D' : '2D'}`}
+            >
+              <span>{viewMode === '3d' ? '🧊' : '🗺️'}</span>
+              <span>{viewMode === '3d' ? '3D (V)' : '2D (V)'}</span>
+            </button>
+          )}
+          <button type="button" className="btn-paper hud-btn-icon" onClick={onOpenMap}>
+            <span>🗺️</span>
+            <span>Mapa (M)</span>
+          </button>
+          <button type="button" className="btn-paper hud-btn-icon" onClick={onOpenJournal}>
+            <span>📓</span>
+            <span>Deník (J)</span>
+          </button>
+          <button
+            type="button"
+            className="btn-paper hud-btn-icon"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Zapnout zvuk' : 'Ztlumit zvuk'}
+            title={muted ? 'Zapnout zvuk' : 'Ztlumit zvuk'}
+          >
+            <span>{muted ? '🔇' : '🔊'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Bottom-center: Controls & Inventory Pills */}
+      <div className="hud-bottom-center">
+        <div className="hud-action-dock hud-interactive">
+          <button
+            type="button"
+            className={`hud-toggle-btn ${gameState.onBike ? 'active' : ''}`}
+            onClick={onToggleBike}
+            disabled={!gameState.bikeUnlocked}
+            title={
+              gameState.bikeUnlocked
+                ? 'Přepnout pěšky / kolo (B)'
+                : 'Kolo získáte od babičky po upečení koláče'
+            }
+          >
+            <span>{gameState.onBike ? '🚲' : '🥾'}</span>
+            <span>{gameState.bikeUnlocked ? (gameState.onBike ? 'Na kole (B)' : 'Pěšky (B)') : 'Kolo 🔒'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="hud-toggle-btn"
+            onClick={onRingBell}
+            title="Zazvonit zvonkem na kolemjdoucí (F)"
+          >
+            <span>🔔</span>
+            <span>Zvonek (F)</span>
+          </button>
+
+          {gameState.inventory.length > 0 && (
+            <div className="hud-inv-pills" aria-label="Rychlý náhled batohu">
+              {visibleInventory.map((itemId) => {
+                const def = ITEMS[itemId];
+                if (!def) return null;
+                return (
+                  <span
+                    key={itemId}
+                    className={`hud-inv-pill ${def.isCollectible ? 'collectible' : ''}`}
+                    title={`${def.name} — ${def.description}`}
+                  >
+                    {def.icon}
+                  </span>
+                );
+              })}
+              {extraInvCount > 0 && (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ padding: '4px 8px', fontSize: 11 }}
+                  onClick={onOpenJournal}
+                >
+                  +{extraInvCount}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Subtle 3D camera controls hint */}
+      {viewMode === '3d' && (
+        <div className="cam-hint-pill" aria-hidden="true">
+          Q/R nebo pravé tlač. = otočit kameru · kolečko = zoom
+        </div>
+      )}
+    </div>
+  );
+};

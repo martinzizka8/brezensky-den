@@ -1,0 +1,2295 @@
+import {
+  LandmarkId,
+  MapPolygon,
+  MapRoad,
+  TimeOfDay,
+  Vec2,
+  WorldMapData,
+} from '../types/game';
+import { LANDMARKS, TIME_LABELS } from '../data/worldContent';
+
+// Deterministic pseudo-random helper so foliage flecks, flowers, and textures stay rock-steady
+function hash2(x: number, y: number): number {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+// Helper to linearly interpolate Y along a bank polyline sorted left-to-right
+function interpolateBankY(bank: Vec2[], x: number): number {
+  const sorted = [...bank].sort((a, b) => a.x - b.x);
+  if (sorted.length === 0) return 240;
+  if (x <= sorted[0].x) return sorted[0].y;
+  if (x >= sorted[sorted.length - 1].x) return sorted[sorted.length - 1].y;
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const a = sorted[i];
+    const b = sorted[i + 1];
+    if (x >= a.x && x <= b.x) {
+      const span = b.x - a.x || 1;
+      const t = (x - a.x) / span;
+      return a.y + (b.y - a.y) * t;
+    }
+  }
+  return sorted[sorted.length - 1].y;
+}
+
+// Extract real Labe river polygon (prefers top-level labeRiverPolygon, falls back to riverPolygons)
+function getLabeRiverPoints(mapData: WorldMapData): Vec2[] | null {
+  if (mapData.labeRiverPolygon && mapData.labeRiverPolygon.length >= 3) {
+    return mapData.labeRiverPolygon;
+  }
+  const poly = mapData.riverPolygons.find(
+    (p) => p.id === 'labe-real' || p.id === 'labe-north-bank'
+  );
+  return poly && poly.points.length >= 3 ? poly.points : null;
+}
+
+// Compute the Labe river southern shoreline Y for any world X coordinate
+export function getLabeShoreY(mapData: WorldMapData, x: number): number {
+  if (mapData.labeSouthBank && mapData.labeSouthBank.length >= 2) {
+    return interpolateBankY(mapData.labeSouthBank, x);
+  }
+  const labe = mapData.riverPolygons.find(
+    (p) => p.id === 'labe-real' || p.id === 'labe-north-bank'
+  );
+  if (!labe || labe.points.length < 4) return 240;
+
+  // Fallback: take lower (higher Y) boundary vertices when polygon lacks explicit bank array
+  const shorePts = labe.points.filter((p) => p.y > 40);
+  if (shorePts.length === 0) return 240;
+  return interpolateBankY(shorePts, x);
+}
+
+// Compute the Labe river northern shoreline Y for any world X coordinate
+export function getLabeNorthY(mapData: WorldMapData, x: number): number {
+  if (mapData.labeNorthBank && mapData.labeNorthBank.length >= 2) {
+    return interpolateBankY(mapData.labeNorthBank, x);
+  }
+  return getLabeShoreY(mapData, x) - 240;
+}
+
+// Extract small inland ponds (filtering out oversized clamped OSM river relation bounds)
+function getInlandWaterPolygons(mapData: WorldMapData): MapPolygon[] {
+  return mapData.riverPolygons.filter((poly) => {
+    if (poly.id === 'labe-real' || poly.id === 'labe-north-bank') return false;
+    if (poly.points.length < 3) return false;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const p of poly.points) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    return maxX - minX < 900 && maxY - minY < 500;
+  });
+}
+
+function getPolygonBounds(points: Vec2[]) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let cx = 0;
+  let cy = 0;
+  for (const p of points) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+    cx += p.x;
+    cy += p.y;
+  }
+  const n = points.length || 1;
+  return { minX, maxX, minY, maxY, w: maxX - minX, h: maxY - minY, cx: cx / n, cy: cy / n };
+}
+
+function tracePoly(ctx: CanvasRenderingContext2D, points: Vec2[]) {
+  if (points.length === 0) return;
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) {
+    ctx.lineTo(points[i].x, points[i].y);
+  }
+  ctx.closePath();
+}
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function drawFlag(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  time: number,
+  kind: 'czech' | 'village' | 'pennant',
+  poleH = 38
+) {
+  ctx.save();
+  // Pole shadow
+  ctx.strokeStyle = 'rgba(55, 45, 30, 0.22)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + poleH * 0.42, y + poleH * 0.25);
+  ctx.stroke();
+
+  // Pole
+  ctx.strokeStyle = '#6c685e';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x, y - poleH);
+  ctx.stroke();
+
+  // Brass finial
+  ctx.fillStyle = '#e0b341';
+  ctx.beginPath();
+  ctx.arc(x, y - poleH - 1.5, 2.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  const w1 = Math.sin(time * 3.4 + x * 0.05) * 2.2;
+  const w2 = Math.sin(time * 3.4 + x * 0.05 + 1.4) * 3.2;
+  const top = y - poleH + 2;
+
+  if (kind === 'czech') {
+    const fw = 22;
+    const fh = 14;
+    // White top stripe
+    ctx.fillStyle = '#f8f7f2';
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.quadraticCurveTo(x + fw * 0.5, top + w1, x + fw, top + w2);
+    ctx.lineTo(x + fw, top + fh * 0.5 + w2);
+    ctx.quadraticCurveTo(x + fw * 0.5, top + fh * 0.5 + w1, x, top + fh * 0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Red bottom stripe
+    ctx.fillStyle = '#d33b3b';
+    ctx.beginPath();
+    ctx.moveTo(x, top + fh * 0.5);
+    ctx.quadraticCurveTo(x + fw * 0.5, top + fh * 0.5 + w1, x + fw, top + fh * 0.5 + w2);
+    ctx.lineTo(x + fw, top + fh + w2);
+    ctx.quadraticCurveTo(x + fw * 0.5, top + fh + w1, x, top + fh);
+    ctx.closePath();
+    ctx.fill();
+
+    // Blue wedge
+    ctx.fillStyle = '#1f4f9c';
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x + fw * 0.45, top + fh * 0.5 + w1 * 0.7);
+    ctx.lineTo(x, top + fh);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(40,35,28,0.28)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.quadraticCurveTo(x + fw * 0.5, top + w1, x + fw, top + w2);
+    ctx.lineTo(x + fw, top + fh + w2);
+    ctx.quadraticCurveTo(x + fw * 0.5, top + fh + w1, x, top + fh);
+    ctx.closePath();
+    ctx.stroke();
+  } else if (kind === 'village') {
+    const fw = 20;
+    const fh = 13;
+    ctx.fillStyle = '#2d6b4e';
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.quadraticCurveTo(x + fw * 0.5, top + w1, x + fw, top + w2);
+    ctx.lineTo(x + fw, top + fh * 0.5 + w2);
+    ctx.quadraticCurveTo(x + fw * 0.5, top + fh * 0.5 + w1, x, top + fh * 0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#e7b844';
+    ctx.beginPath();
+    ctx.moveTo(x, top + fh * 0.5);
+    ctx.quadraticCurveTo(x + fw * 0.5, top + fh * 0.5 + w1, x + fw, top + fh * 0.5 + w2);
+    ctx.lineTo(x + fw, top + fh + w2);
+    ctx.quadraticCurveTo(x + fw * 0.5, top + fh + w1, x, top + fh);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(40,35,28,0.24)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x + fw, top + w2);
+    ctx.lineTo(x + fw, top + fh + w2);
+    ctx.lineTo(x, top + fh);
+    ctx.closePath();
+    ctx.stroke();
+  } else {
+    // Festive gold-red pennant
+    ctx.fillStyle = '#b93b2f';
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x + 20, top + 5 + w2);
+    ctx.lineTo(x, top + 10);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export class WorldRenderer {
+  private staticCanvas: HTMLCanvasElement;
+  private staticCtx: CanvasRenderingContext2D;
+  private cachedMap: WorldMapData | null = null;
+  private cachedTime: TimeOfDay | null = null;
+
+  constructor() {
+    this.staticCanvas = document.createElement('canvas');
+    const ctx = this.staticCanvas.getContext('2d');
+    if (!ctx) throw new Error('Unable to create offscreen canvas context');
+    this.staticCtx = ctx;
+  }
+
+  private ensureCache(mapData: WorldMapData, timeOfDay: TimeOfDay) {
+    if (this.cachedMap === mapData && this.cachedTime === timeOfDay) return;
+    this.cachedMap = mapData;
+    this.cachedTime = timeOfDay;
+    this.staticCanvas.width = mapData.width;
+    this.staticCanvas.height = mapData.height;
+    this.renderStaticWorld(this.staticCtx, mapData, timeOfDay);
+  }
+
+  private renderStaticWorld(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    timeOfDay: TimeOfDay
+  ) {
+    const { width, height } = mapData;
+    const tInfo = TIME_LABELS[timeOfDay];
+    const shAngle = tInfo.shadowAngle;
+    const shLen = tInfo.shadowLen;
+    const shDx = Math.cos(shAngle) * shLen;
+    const shDy = Math.sin(shAngle) * shLen;
+
+    // 1. Warm sunlit summer meadow base
+    const baseGrad = ctx.createLinearGradient(0, 0, 0, height);
+    baseGrad.addColorStop(0, '#c8daa1');
+    baseGrad.addColorStop(0.28, '#bed492');
+    baseGrad.addColorStop(0.65, '#b2cb84');
+    baseGrad.addColorStop(1, '#9fb874');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle sunlit warmth patch over village center
+    const sunCx = width * 0.52;
+    const sunCy = height * 0.56;
+    const sunPatch = ctx.createRadialGradient(
+      sunCx,
+      sunCy,
+      80,
+      sunCx,
+      sunCy,
+      Math.max(width, height) * 0.52
+    );
+    sunPatch.addColorStop(0, 'rgba(248, 240, 198, 0.38)');
+    sunPatch.addColorStop(0.65, 'rgba(235, 228, 178, 0.14)');
+    sunPatch.addColorStop(1, 'rgba(235, 228, 178, 0)');
+    ctx.fillStyle = sunPatch;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle contour hills (Zámecký vrch / České středohoří slopes on south & west)
+    this.drawContourHills(ctx, width, height);
+
+    // Gentle grass tufts & wildflowers across meadow
+    this.drawMeadowFlecks(ctx, width, height);
+
+    // 2. Park, meadow & pitch polygons
+    this.drawParkPolygons(ctx, mapData);
+
+    // 3. Sportovní areál Pískovna inline oval (drawn subtly only if clear of river & buildings)
+    this.drawPiskovnaOval(ctx, mapData);
+
+    // 4. Small inland ponds (chateau park pond etc.)
+    this.drawInlandPonds(ctx, mapData);
+
+    // 5. Roads (layered: curbs first, then surfaces, then markings)
+    this.drawRoads(ctx, mapData.roads);
+
+    // 6. Railways (Trať 072 + Zubrnická museální železnice T3)
+    this.drawRailways(ctx, mapData);
+
+    // 7. OSM Buildings (skip footprints directly under bespoke landmarks)
+    this.drawOsmBuildings(ctx, mapData, shDx, shDy);
+
+    // 8. 10 Bespoke Detailed Landmark Structures (+ real tennis courts beside Tivoli/Jiskra)
+    this.drawAllLandmarks(ctx, mapData, shDx, shDy);
+  }
+
+  private drawContourHills(ctx: CanvasRenderingContext2D, width: number, height: number) {
+    ctx.save();
+    // South-eastern rolling hills (České středohoří hint)
+    const hillBands = [
+      { cy: height + 180, cx: width * 0.88, rx: width * 0.42, ry: 440, fill: 'rgba(138, 168, 98, 0.25)' },
+      { cy: height + 140, cx: width * 0.86, rx: width * 0.32, ry: 340, fill: 'rgba(128, 158, 88, 0.20)' },
+      { cy: height + 170, cx: width * 0.24, rx: width * 0.38, ry: 410, fill: 'rgba(132, 162, 92, 0.22)' },
+      { cy: height + 120, cx: width * 0.23, rx: width * 0.28, ry: 290, fill: 'rgba(122, 150, 82, 0.16)' },
+    ];
+    for (const h of hillBands) {
+      ctx.fillStyle = h.fill;
+      ctx.beginPath();
+      ctx.ellipse(h.cx, h.cy, h.rx, h.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(112, 134, 72, 0.18)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 8]);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // Gentle southern meadow slope lines
+    ctx.strokeStyle = 'rgba(116, 138, 78, 0.22)';
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 4; k++) {
+      ctx.beginPath();
+      const yBase = height * 0.78 + k * 78;
+      ctx.moveTo(0, yBase + Math.sin(k) * 20);
+      for (let x = 200; x <= width; x += 200) {
+        const y = yBase + Math.sin(x * 0.0022 + k * 1.1) * 26;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawMeadowFlecks(ctx: CanvasRenderingContext2D, width: number, height: number) {
+    ctx.save();
+    for (let gx = 40; gx < width; gx += 68) {
+      for (let gy = 40; gy < height - 30; gy += 68) {
+        const h = hash2(gx, gy);
+        const x = gx + (h - 0.5) * 44;
+        const y = gy + (hash2(gy, gx) - 0.5) * 44;
+        if (h < 0.48) {
+          ctx.strokeStyle = h < 0.24 ? 'rgba(98, 128, 60, 0.28)' : 'rgba(130, 158, 78, 0.30)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(x - 3, y + 2);
+          ctx.lineTo(x - 5, y - 3);
+          ctx.moveTo(x, y + 2);
+          ctx.lineTo(x, y - 4);
+          ctx.moveTo(x + 3, y + 2);
+          ctx.lineTo(x + 5, y - 2);
+          ctx.stroke();
+        } else if (h > 0.88) {
+          ctx.fillStyle = h > 0.94 ? '#f9f2cf' : '#f4cf58';
+          ctx.beginPath();
+          ctx.arc(x, y, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawParkPolygons(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
+    for (const poly of mapData.parkPolygons) {
+      if (poly.points.length < 3) continue;
+      ctx.save();
+      tracePoly(ctx, poly.points);
+
+      if (poly.kind === 'park') {
+        // Zámecký park Velké Březno — manicured lush lawn
+        ctx.fillStyle = '#9fc47a';
+        ctx.fill();
+        ctx.save();
+        ctx.clip();
+        const b = getPolygonBounds(poly.points);
+        // Subtle mowing stripes
+        ctx.fillStyle = 'rgba(255, 252, 224, 0.08)';
+        for (let sx = b.minX - 60; sx < b.maxX + 60; sx += 38) {
+          ctx.fillRect(sx, b.minY - 20, 19, b.h + 40);
+        }
+        // Scatter tiny white & lavender park blooms
+        for (let x = b.minX + 20; x < b.maxX; x += 48) {
+          for (let y = b.minY + 20; y < b.maxY; y += 48) {
+            const h = hash2(x * 0.7, y * 0.9);
+            if (h > 0.72) {
+              ctx.fillStyle = h > 0.88 ? '#f7f3da' : h > 0.8 ? '#f1ca52' : '#d8c2ea';
+              ctx.beginPath();
+              ctx.arc(x + (h - 0.5) * 26, y + (hash2(y, x) - 0.5) * 26, 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+        ctx.restore();
+        ctx.strokeStyle = '#7ea35c';
+        ctx.lineWidth = 3;
+        tracePoly(ctx, poly.points);
+        ctx.stroke();
+      } else if (poly.kind === 'pitch') {
+        ctx.fillStyle = '#8db868';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else {
+        // meadow / forest
+        ctx.fillStyle = poly.kind === 'forest' ? '#8cad6c' : '#b7cf86';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(116, 142, 78, 0.30)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawPiskovnaOval(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
+    const ov = mapData.piskovnaOval;
+    if (!ov || ov.rx <= 0 || ov.ry <= 0) return;
+
+    // Skip if oval overlaps the Labe river or any real building footprint
+    const shoreY = getLabeShoreY(mapData, ov.cx);
+    if (ov.cy - ov.ry - 24 < shoreY + 12) return;
+    for (const b of mapData.buildings) {
+      for (const p of b.points) {
+        const dx = (p.x - ov.cx) / (ov.rx + 26);
+        const dy = (p.y - ov.cy) / (ov.ry + 24);
+        if (dx * dx + dy * dy < 1) return;
+      }
+    }
+
+    const { cx, cy, rx, ry } = ov;
+    ctx.save();
+    ctx.globalAlpha = 0.88;
+    // Outer soft gravel shoulder
+    ctx.fillStyle = '#dacba4';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx + 16, ry + 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Smooth asphalt inline skating oval
+    ctx.fillStyle = '#8d9296';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx + 8, ry + 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp outer lane line
+    ctx.strokeStyle = 'rgba(250, 246, 232, 0.82)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx + 4, ry + 4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Grassy infield
+    ctx.fillStyle = '#9ac070';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx - 10, ry - 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(250,246,232,0.75)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Subtle infield label
+    ctx.fillStyle = 'rgba(54, 72, 38, 0.78)';
+    ctx.font = '700 9.5px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('INLINE OKRUH', cx, cy + 3);
+    ctx.restore();
+  }
+
+  private drawInlandPonds(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
+    const ponds = getInlandWaterPolygons(mapData);
+    for (const pond of ponds) {
+      ctx.save();
+      tracePoly(ctx, pond.points);
+      ctx.fillStyle = '#a89f7c'; // soft embankment rim
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#97b26d';
+      ctx.stroke();
+      ctx.fill();
+
+      const b = getPolygonBounds(pond.points);
+      const grad = ctx.createRadialGradient(b.cx, b.cy, 4, b.cx, b.cy, Math.max(b.w, b.h) * 0.6);
+      grad.addColorStop(0, '#5a9ec2');
+      grad.addColorStop(0.75, '#72b4d3');
+      grad.addColorStop(1, '#92c9de');
+      tracePoly(ctx, pond.points);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Tiny lily pads if large enough
+      if (b.w > 45) {
+        ctx.fillStyle = '#5f9a4b';
+        ctx.beginPath();
+        ctx.arc(b.cx - 24, b.cy + 2, 4.5, 0.2, Math.PI * 1.9);
+        ctx.lineTo(b.cx - 24, b.cy + 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(b.cx + 28, b.cy - 4, 4, 0.5, Math.PI * 2.1);
+        ctx.lineTo(b.cx + 28, b.cy - 4);
+        ctx.fill();
+        ctx.fillStyle = '#f8e6ea';
+        ctx.beginPath();
+        ctx.arc(b.cx - 24, b.cy - 1, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  private strokeRoadList(
+    ctx: CanvasRenderingContext2D,
+    roads: MapRoad[],
+    width: number,
+    color: string,
+    dash?: number[]
+  ) {
+    if (roads.length === 0) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    if (dash) ctx.setLineDash(dash);
+    ctx.beginPath();
+    for (const r of roads) {
+      if (r.points.length < 2) continue;
+      ctx.moveTo(r.points[0].x, r.points[0].y);
+      for (let i = 1; i < r.points.length; i++) {
+        ctx.lineTo(r.points[i].x, r.points[i].y);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawRoads(ctx: CanvasRenderingContext2D, roads: MapRoad[]) {
+    const footways = roads.filter((r) => r.kind === 'footway' || r.kind === 'service');
+    const locals = roads.filter((r) => r.kind === 'local');
+    const cycleways = roads.filter((r) => r.kind === 'cycleway');
+    const mains = roads.filter((r) => r.kind === 'main');
+
+    // Curb / border pass (underlay so junctions blend smoothly)
+    this.strokeRoadList(ctx, footways, 11, 'rgba(130, 114, 78, 0.35)');
+    this.strokeRoadList(ctx, locals, 20, '#9e9786');
+    this.strokeRoadList(ctx, mains, 34, '#6e6d68');
+    this.strokeRoadList(ctx, cycleways, 19, '#935b43');
+
+    // Surface fill pass
+    this.strokeRoadList(ctx, footways, 7.5, '#e2d4b4');
+    this.strokeRoadList(ctx, locals, 16, '#d3ccbc');
+    this.strokeRoadList(ctx, mains, 28, '#95989b');
+    this.strokeRoadList(ctx, cycleways, 14, '#cc896b');
+
+    // Crisp subtle road markings
+    this.strokeRoadList(ctx, mains, 2, 'rgba(248, 243, 224, 0.72)', [18, 16]);
+    this.strokeRoadList(ctx, cycleways, 1.5, 'rgba(255, 246, 232, 0.65)', [10, 12]);
+
+    // Tiny white painted bicycle icons along major cycleway segments
+    ctx.save();
+    for (const cw of cycleways) {
+      for (let i = 0; i < cw.points.length - 1; i++) {
+        const a = cw.points[i];
+        const b = cw.points[i + 1];
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        if (len < 160) continue;
+        const angle = Math.atan2(b.y - a.y, b.x - a.x);
+        const count = Math.max(1, Math.floor(len / 340));
+        for (let k = 1; k <= count; k++) {
+          const t = k / (count + 1);
+          const x = a.x + (b.x - a.x) * t;
+          const y = a.y + (b.y - a.y) * t;
+          this.drawTinyBikeGlyph(ctx, x, y, angle);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawTinyBikeGlyph(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    angle: number
+  ) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.strokeStyle = 'rgba(255, 250, 238, 0.85)';
+    ctx.lineWidth = 1.4;
+    // Two wheels
+    ctx.beginPath();
+    ctx.arc(-5, 1.5, 2.8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(5, 1.5, 2.8, 0, Math.PI * 2);
+    ctx.stroke();
+    // Simple frame triangle
+    ctx.beginPath();
+    ctx.moveTo(-5, 1.5);
+    ctx.lineTo(-1, -2.5);
+    ctx.lineTo(4, -2.5);
+    ctx.lineTo(5, 1.5);
+    ctx.moveTo(-1, -2.5);
+    ctx.lineTo(0, 1.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawRailways(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
+    ctx.save();
+    // Filter out clamped vertical edge artifacts (x >= mapData.width+20 with huge dy)
+    const cleanSegments: { a: Vec2; b: Vec2 }[] = [];
+    for (const rail of mapData.rails) {
+      for (let i = 0; i < rail.points.length - 1; i++) {
+        const a = rail.points[i];
+        const b = rail.points[i + 1];
+        const onRightEdge = a.x >= mapData.width + 10 && b.x >= mapData.width + 10;
+        const onLeftEdge = a.x <= -10 && b.x <= -10;
+        if (onRightEdge || onLeftEdge) continue;
+        cleanSegments.push({ a, b });
+      }
+    }
+
+    // Gravel ballast bed
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(134, 123, 102, 0.72)';
+    ctx.lineWidth = 16;
+    ctx.beginPath();
+    for (const s of cleanSegments) {
+      ctx.moveTo(s.a.x, s.a.y);
+      ctx.lineTo(s.b.x, s.b.y);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = '#c0b299';
+    ctx.lineWidth = 12;
+    ctx.stroke();
+
+    // Wooden sleepers perpendicular to track
+    ctx.strokeStyle = '#6c513a';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    for (const s of cleanSegments) {
+      const dx = s.b.x - s.a.x;
+      const dy = s.b.y - s.a.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 6) continue;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const step = 11;
+      for (let d = 5; d < len - 2; d += step) {
+        const px = s.a.x + (dx / len) * d;
+        const py = s.a.y + (dy / len) * d;
+        ctx.moveTo(px - nx * 5.2, py - ny * 5.2);
+        ctx.lineTo(px + nx * 5.2, py + ny * 5.2);
+      }
+    }
+    ctx.stroke();
+
+    // Twin steel rails
+    ctx.strokeStyle = '#4e545c';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    for (const s of cleanSegments) {
+      const dx = s.b.x - s.a.x;
+      const dy = s.b.y - s.a.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 1) continue;
+      const nx = (-dy / len) * 3.1;
+      const ny = (dx / len) * 3.1;
+      ctx.moveTo(s.a.x + nx, s.a.y + ny);
+      ctx.lineTo(s.b.x + nx, s.b.y + ny);
+      ctx.moveTo(s.a.x - nx, s.a.y - ny);
+      ctx.lineTo(s.b.x - nx, s.b.y - ny);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private overlapsAnyLandmark(poly: MapPolygon, mapData: WorldMapData): boolean {
+    const b = getPolygonBounds(poly.points);
+    const pad = 10;
+    const ids = Object.keys(mapData.anchors) as LandmarkId[];
+    for (const id of ids) {
+      if (id === 'jiskra' || id === 'privoz') continue; // open areas
+      const fp = mapData.anchors[id].footprint;
+      if (
+        b.cx >= fp.x - pad &&
+        b.cx <= fp.x + fp.w + pad &&
+        b.cy >= fp.y - pad &&
+        b.cy <= fp.y + fp.h + pad
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private drawOsmBuildings(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const roofs = ['#c86f4c', '#be6241', '#d07d57', '#b55b3d', '#867872', '#a86048'];
+    const walls = ['#efe4cc', '#f3e7c6', '#ebdac2', '#e8dfcd', '#f0dec4'];
+
+    ctx.save();
+    // Pass 1: ground shadows
+    ctx.fillStyle = 'rgba(54, 58, 36, 0.23)';
+    for (const b of mapData.buildings) {
+      if (b.points.length < 3 || this.overlapsAnyLandmark(b, mapData)) continue;
+      ctx.save();
+      ctx.translate(shDx * 0.72, shDy * 0.72);
+      tracePoly(ctx, b.points);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Pass 2: subtle 2.5D wall base + painted roofs
+    for (const b of mapData.buildings) {
+      if (b.points.length < 3 || this.overlapsAnyLandmark(b, mapData)) continue;
+      const bounds = getPolygonBounds(b.points);
+      const h = hash2(bounds.cx, bounds.cy);
+      const wallCol = walls[Math.floor(h * walls.length)];
+      const roofCol = roofs[Math.floor(hash2(bounds.cy, bounds.cx) * roofs.length)];
+
+      // Slight south extrusion for warm Czech plaster walls
+      ctx.save();
+      ctx.translate(0, 5);
+      tracePoly(ctx, b.points);
+      ctx.fillStyle = wallCol;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(92, 74, 56, 0.32)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+
+      // Roof polygon
+      tracePoly(ctx, b.points);
+      ctx.fillStyle = roofCol;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(72, 42, 30, 0.42)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Subtle sunlit ridge line for larger houses
+      if (bounds.w > 18 || bounds.h > 18) {
+        ctx.strokeStyle = 'rgba(255, 232, 198, 0.34)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        if (bounds.w >= bounds.h) {
+          ctx.moveTo(bounds.cx - bounds.w * 0.28, bounds.cy);
+          ctx.lineTo(bounds.cx + bounds.w * 0.28, bounds.cy);
+        } else {
+          ctx.moveTo(bounds.cx, bounds.cy - bounds.h * 0.28);
+          ctx.lineTo(bounds.cx, bounds.cy + bounds.h * 0.28);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawAllLandmarks(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    this.drawZamek(ctx, mapData, shDx, shDy);
+    this.drawPivovar(ctx, mapData, shDx, shDy);
+    this.drawCoopAndAlzaBox(ctx, mapData, shDx, shDy);
+    this.drawUrad(ctx, mapData, shDx, shDy);
+    this.drawNadrazi(ctx, mapData, shDx, shDy);
+    this.drawTivoli(ctx, mapData, shDx, shDy);
+    this.drawBabicka(ctx, mapData, shDx, shDy);
+    this.drawJiskra(ctx, mapData);
+    this.drawTennisCourts(ctx, mapData);
+    this.drawRopik(ctx, mapData, shDx, shDy);
+    this.drawPrivozPier(ctx, mapData);
+  }
+
+  private drawZamek(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const fp = mapData.anchors.zamek.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Sunlit gravel courtyard in front (south/east)
+    ctx.fillStyle = '#e7d9b6';
+    roundRect(ctx, fp.x - 16, fp.y - 8, fp.w + 38, fp.h + 46, 18);
+    ctx.fill();
+    ctx.strokeStyle = '#c4b187';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Ornamental courtyard fountain ring
+    ctx.fillStyle = '#cfc5ab';
+    ctx.beginPath();
+    ctx.arc(cx + 22, fp.y + fp.h + 18, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#6db6d6';
+    ctx.beginPath();
+    ctx.arc(cx + 22, fp.y + fp.h + 18, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tiny orange-white vintage car slalom cones hint!
+    const coneCoords = [
+      { x: fp.x + 8, y: fp.y + fp.h + 22 },
+      { x: fp.x + 28, y: fp.y + fp.h + 26 },
+      { x: fp.x + 48, y: fp.y + fp.h + 20 },
+    ];
+    for (const c of coneCoords) {
+      ctx.fillStyle = '#e35d2c';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff9f0';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Shadow
+    ctx.fillStyle = 'rgba(48, 52, 34, 0.28)';
+    roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w, fp.h - 8, 6);
+    ctx.fill();
+
+    // Main Neo-Renaissance ochre wings & walls
+    ctx.fillStyle = '#e5be6a';
+    roundRect(ctx, fp.x, fp.y + 18, fp.w, fp.h - 20, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#9a7838';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Central projecting risalit facade
+    ctx.fillStyle = '#edd086';
+    ctx.fillRect(cx - 32, fp.y + 20, 64, fp.h - 20);
+
+    // Arched windows across front facade
+    ctx.fillStyle = '#4c5f6e';
+    for (let wx = fp.x + 16; wx < fp.x + fp.w - 14; wx += 18) {
+      if (Math.abs(wx - cx) < 10) continue;
+      ctx.fillRect(wx - 4, fp.y + fp.h - 22, 8, 12);
+    }
+    // Arched main entrance
+    ctx.fillStyle = '#6c4930';
+    roundRect(ctx, cx - 10, fp.y + fp.h - 24, 20, 22, 6);
+    ctx.fill();
+
+    // Terracotta hipped roof (main block)
+    ctx.fillStyle = '#be5636';
+    roundRect(ctx, fp.x - 4, fp.y + 2, fp.w + 8, fp.h - 32, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#7e331f';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Roof sunlit bevel triangles
+    ctx.fillStyle = '#d16b46';
+    ctx.beginPath();
+    ctx.moveTo(fp.x - 4, fp.y + 2);
+    ctx.lineTo(fp.x + fp.w + 4, fp.y + 2);
+    ctx.lineTo(cx + 42, fp.y + 38);
+    ctx.lineTo(cx - 42, fp.y + 38);
+    ctx.closePath();
+    ctx.fill();
+
+    // Ridge line with decorative crest finials
+    ctx.strokeStyle = '#f2caa2';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 48, fp.y + 38);
+    ctx.lineTo(cx + 48, fp.y + 38);
+    ctx.stroke();
+
+    // Side corner turret (iconic chateau silhouette!)
+    const tx = fp.x + 18;
+    const ty = fp.y + fp.h - 22;
+    ctx.fillStyle = '#e7c473';
+    ctx.beginPath();
+    ctx.arc(tx, ty, 19, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8b6830';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.fillStyle = '#a8442a';
+    ctx.beginPath();
+    ctx.arc(tx, ty - 4, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c85a3a';
+    ctx.beginPath();
+    ctx.arc(tx - 4, ty - 8, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e8c456';
+    ctx.beginPath();
+    ctx.arc(tx, ty - 4, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Small tasteful plaque sign
+    this.drawBuildingBadge(ctx, cx, fp.y - 10, 'ZÁMEK VELKÉ BŘEZNO', '#96562e');
+    ctx.restore();
+  }
+
+  private drawPivovar(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const fp = mapData.anchors.pivovar.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Cobblestone brewery yard
+    ctx.fillStyle = '#cbc1ac';
+    roundRect(ctx, fp.x - 14, fp.y - 10, fp.w + 28, fp.h + 34, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#9a8f7a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Building shadow
+    ctx.fillStyle = 'rgba(48, 46, 36, 0.28)';
+    roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w, fp.h - 4, 4);
+    ctx.fill();
+
+    // Red-brick industrial hall walls
+    ctx.fillStyle = '#9d4332';
+    roundRect(ctx, fp.x, fp.y + 18, fp.w, fp.h - 18, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#68261b';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Subtle brick courses
+    ctx.strokeStyle = 'rgba(255, 224, 198, 0.16)';
+    ctx.lineWidth = 1;
+    for (let y = fp.y + 28; y < fp.y + fp.h; y += 9) {
+      ctx.beginPath();
+      ctx.moveTo(fp.x + 4, y);
+      ctx.lineTo(fp.x + fp.w - 4, y);
+      ctx.stroke();
+    }
+
+    // Arched brew-hall windows
+    ctx.fillStyle = '#e5cf93';
+    for (let wx = fp.x + 22; wx < fp.x + fp.w - 18; wx += 26) {
+      roundRect(ctx, wx - 6, fp.y + fp.h - 24, 12, 14, 5);
+      ctx.fill();
+      ctx.strokeStyle = '#6c291d';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    // Slate brewery gable roof
+    ctx.fillStyle = '#5c5856';
+    roundRect(ctx, fp.x - 4, fp.y + 4, fp.w + 8, fp.h - 32, 3);
+    ctx.fill();
+    ctx.fillStyle = '#6e6966';
+    ctx.fillRect(fp.x - 2, fp.y + 6, fp.w + 4, (fp.h - 32) * 0.45);
+    ctx.strokeStyle = '#3b3735';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(fp.x - 4, fp.y + 4, fp.w + 8, fp.h - 32);
+
+    // Tall striped red-and-cream brewery chimney!
+    const chX = fp.x + fp.w - 26;
+    const chY = fp.y + 20;
+    // Chimney long shadow
+    ctx.strokeStyle = 'rgba(42, 42, 32, 0.25)';
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(chX, chY);
+    ctx.lineTo(chX + shDx * 2.5, chY + shDy * 2.5);
+    ctx.stroke();
+
+    // Chimney shaft
+    ctx.fillStyle = '#aa4332';
+    ctx.beginPath();
+    ctx.arc(chX, chY, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#f2e8d0';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(chX, chY, 9.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#3a2b28';
+    ctx.beginPath();
+    ctx.arc(chX, chY, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wooden beer barrels by loading bay
+    const barrels = [
+      { x: fp.x + 18, y: fp.y + fp.h + 10 },
+      { x: fp.x + 32, y: fp.y + fp.h + 11 },
+      { x: fp.x + 25, y: fp.y + fp.h + 4 },
+    ];
+    for (const b of barrels) {
+      ctx.fillStyle = '#9c6b3a';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#4e3319';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+
+    // Iconic brewery sign "BŘEZŇÁK"
+    ctx.fillStyle = '#f7ebd1';
+    roundRect(ctx, cx - 42, fp.y + 18, 84, 21, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#b0862e';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#8b261b';
+    ctx.font = '800 12px "Fraunces", serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('BŘEZŇÁK', cx, fp.y + 33);
+
+    ctx.restore();
+  }
+
+  private drawCoopAndAlzaBox(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const fp = mapData.anchors.coop.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Paved shop forecourt
+    ctx.fillStyle = '#ddd6c5';
+    roundRect(ctx, fp.x - 10, fp.y - 6, fp.w + 46, fp.h + 30, 8);
+    ctx.fill();
+
+    // Shadow
+    ctx.fillStyle = 'rgba(48, 52, 34, 0.25)';
+    roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w - 4, fp.h - 4, 4);
+    ctx.fill();
+
+    // Cream village shop walls
+    ctx.fillStyle = '#f3ebd8';
+    roundRect(ctx, fp.x, fp.y + 16, fp.w - 4, fp.h - 16, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#998d77';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Terracotta-gray flat pitched roof
+    ctx.fillStyle = '#828b92';
+    roundRect(ctx, fp.x - 4, fp.y + 2, fp.w + 4, fp.h - 28, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#50575e';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Shop signage band
+    ctx.fillStyle = '#1f64ad';
+    ctx.fillRect(fp.x + 8, fp.y + fp.h - 32, fp.w - 20, 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('COOP POTRAVINY', cx - 2, fp.y + fp.h - 22.5);
+
+    // Blue-and-white striped storefront awning
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#2472c8' : '#f7f5ee';
+      ctx.fillRect(fp.x + 8 + i * 11.5, fp.y + fp.h - 19, 11.5, 11);
+    }
+    ctx.strokeStyle = 'rgba(30, 54, 86, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(fp.x + 8, fp.y + fp.h - 19, 92, 11);
+
+    // Storefront glass door
+    ctx.fillStyle = '#7bb4d4';
+    ctx.fillRect(cx - 10, fp.y + fp.h - 8, 20, 8);
+
+    // UNMISTAKABLE bright-green AlzaBox locker cabinet right next to COOP!
+    const ax = fp.x + fp.w + 2;
+    const ay = fp.y + 20;
+    ctx.fillStyle = 'rgba(38, 52, 30, 0.25)';
+    roundRect(ctx, ax + 5, ay + 6, 30, 48, 3);
+    ctx.fill();
+
+    // Bright Alza green body
+    ctx.fillStyle = '#6ec22d';
+    roundRect(ctx, ax, ay, 30, 48, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#3c7a12';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // White header strip with "Alza" hint
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(ax + 3, ay + 3, 24, 9);
+    ctx.fillStyle = '#2d6812';
+    ctx.font = '800 6.5px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ALZABOX', ax + 15, ay + 10);
+
+    // Individual locker doors + touchscreen
+    ctx.strokeStyle = '#3f7f16';
+    ctx.lineWidth = 1;
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        ctx.fillStyle = r === 1 && c === 1 ? '#1e3444' : '#85d642';
+        ctx.fillRect(ax + 3 + c * 8, ay + 15 + r * 10, 7, 8.5);
+        ctx.strokeRect(ax + 3 + c * 8, ay + 15 + r * 10, 7, 8.5);
+      }
+    }
+
+    this.drawBuildingBadge(ctx, cx + 10, fp.y - 10, 'COOP & ALZABOX', '#1f64ad');
+    ctx.restore();
+  }
+
+  private drawUrad(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const fp = mapData.anchors.urad.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Municipal stone plaza
+    ctx.fillStyle = '#d9d2c2';
+    roundRect(ctx, fp.x - 12, fp.y - 8, fp.w + 24, fp.h + 32, 8);
+    ctx.fill();
+
+    // Shadow
+    ctx.fillStyle = 'rgba(48, 52, 34, 0.27)';
+    roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w, fp.h - 4, 4);
+    ctx.fill();
+
+    // Dignified cream-ivory facade
+    ctx.fillStyle = '#f5ecd7';
+    roundRect(ctx, fp.x, fp.y + 18, fp.w, fp.h - 18, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#9b8d72';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Classic slate/terracotta roof
+    ctx.fillStyle = '#a85038';
+    roundRect(ctx, fp.x - 4, fp.y + 2, fp.w + 8, fp.h - 32, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#6c2f20';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Central gable triangle
+    ctx.fillStyle = '#f5ecd7';
+    ctx.beginPath();
+    ctx.moveTo(cx - 28, fp.y + 42);
+    ctx.lineTo(cx, fp.y + 18);
+    ctx.lineTo(cx + 28, fp.y + 42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#9b8d72';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Municipal green-gold crest on gable
+    ctx.fillStyle = '#2d6b4e';
+    ctx.beginPath();
+    ctx.arc(cx, fp.y + 33, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#e7b844';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Entry steps & arched double doors
+    ctx.fillStyle = '#c4baa4';
+    ctx.fillRect(cx - 16, fp.y + fp.h - 4, 32, 8);
+    ctx.fillStyle = '#6e492e';
+    roundRect(ctx, cx - 10, fp.y + fp.h - 22, 20, 20, 4);
+    ctx.fill();
+
+    // Symmetrical windows
+    ctx.fillStyle = '#4e6474';
+    for (const wx of [fp.x + 18, fp.x + 36, fp.x + fp.w - 44, fp.x + fp.w - 26]) {
+      ctx.fillRect(wx, fp.y + fp.h - 22, 9, 12);
+    }
+
+    // Pole base for Obecní rozhlas (brass horn speaker!)
+    const spX = fp.x + fp.w + 8;
+    const spY = fp.y + fp.h - 6;
+    ctx.strokeStyle = '#5f5b52';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(spX, spY + 12);
+    ctx.lineTo(spX, spY - 30);
+    ctx.stroke();
+    // Dual brass horn cones
+    ctx.fillStyle = '#e0b341';
+    ctx.beginPath();
+    ctx.moveTo(spX, spY - 28);
+    ctx.lineTo(spX - 9, spY - 34);
+    ctx.lineTo(spX - 9, spY - 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(spX, spY - 28);
+    ctx.lineTo(spX + 9, spY - 34);
+    ctx.lineTo(spX + 9, spY - 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#7c5d19';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 26, 'OBECNÍ ÚŘAD', '#2d6b4e');
+    ctx.restore();
+  }
+
+  private drawNadrazi(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const fp = mapData.anchors.nadrazi.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Platform concrete/gravel strip along the tracks (south side facing railway!)
+    ctx.fillStyle = '#c8c1b0';
+    roundRect(ctx, fp.x - 18, fp.y + fp.h - 8, fp.w + 36, 26, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#e8dfc4';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(fp.x - 14, fp.y + fp.h + 15);
+    ctx.lineTo(fp.x + fp.w + 14, fp.y + fp.h + 15);
+    ctx.stroke();
+
+    // Shadow
+    ctx.fillStyle = 'rgba(48, 52, 34, 0.28)';
+    roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w, fp.h - 10, 4);
+    ctx.fill();
+
+    // Austro-Hungarian ochre-cream station walls
+    ctx.fillStyle = '#ead3a2';
+    roundRect(ctx, fp.x, fp.y + 18, fp.w, fp.h - 28, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#8b6f47';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Terracotta station roof
+    ctx.fillStyle = '#b44c34';
+    roundRect(ctx, fp.x - 5, fp.y + 2, fp.w + 10, fp.h - 36, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#712b1c';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Covered wooden platform canopy
+    ctx.fillStyle = '#8a6642';
+    roundRect(ctx, fp.x - 8, fp.y + fp.h - 16, fp.w + 16, 15, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#4e351e';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Classic blue ČD-style station name plaque "VELKÉ BŘEZNO"
+    ctx.fillStyle = '#1f4f9c';
+    roundRect(ctx, cx - 50, fp.y + 20, 100, 18, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('VELKÉ BŘEZNO', cx, fp.y + 32.5);
+
+    // Waiting bench on platform
+    ctx.fillStyle = '#a06c3b';
+    ctx.fillRect(fp.x + 18, fp.y + fp.h + 4, 24, 5);
+    ctx.fillRect(fp.x + fp.w - 42, fp.y + fp.h + 4, 24, 5);
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 10, 'NÁDRAŽÍ • TRAŤ 072 / T3', '#9d3228');
+    ctx.restore();
+  }
+
+  private drawTivoli(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const fp = mapData.anchors.tivoli.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Warm sunlit excursion beer-garden gravel terrace
+    ctx.fillStyle = '#e5d5b0';
+    roundRect(ctx, fp.x - 14, fp.y - 6, fp.w + 28, fp.h + 48, 16);
+    ctx.fill();
+    ctx.strokeStyle = '#bfa878';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Shadow
+    ctx.fillStyle = 'rgba(48, 52, 34, 0.24)';
+    roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w, fp.h - 20, 8);
+    ctx.fill();
+
+    // Art Nouveau cream & pale sage pavilion
+    ctx.fillStyle = '#f4edd9';
+    roundRect(ctx, fp.x + 6, fp.y + 16, fp.w - 12, fp.h - 32, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#6c8d74';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // Ornamental sage green curved veranda roof
+    ctx.fillStyle = '#6c9c7d';
+    roundRect(ctx, fp.x + 2, fp.y + 4, fp.w - 4, fp.h - 40, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#40664e';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Roof skylight stripe
+    ctx.fillStyle = 'rgba(255, 250, 224, 0.35)';
+    roundRect(ctx, cx - 34, fp.y + 12, 68, 16, 4);
+    ctx.fill();
+
+    // Wooden beer-garden picnic tables + cream/green parasols
+    const umbrellas = [
+      { x: fp.x + 24, y: fp.y + fp.h + 14, col: '#2d7656' },
+      { x: cx, y: fp.y + fp.h + 22, col: '#c95c3c' },
+      { x: fp.x + fp.w - 24, y: fp.y + fp.h + 14, col: '#e3b948' },
+    ];
+    for (const u of umbrellas) {
+      // Table shadow
+      ctx.fillStyle = 'rgba(54, 48, 34, 0.22)';
+      ctx.beginPath();
+      ctx.arc(u.x + 4, u.y + 5, 16, 0, Math.PI * 2);
+      ctx.fill();
+      // Umbrella canopy
+      ctx.fillStyle = u.col;
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, 15, 0, Math.PI * 2);
+      ctx.fill();
+      // Cream stripes
+      ctx.fillStyle = '#faf3e0';
+      for (let a = 0; a < 4; a++) {
+        ctx.beginPath();
+        ctx.moveTo(u.x, u.y);
+        ctx.arc(u.x, u.y, 15, a * (Math.PI / 2), a * (Math.PI / 2) + Math.PI / 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(50, 44, 34, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, 15, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#6c4930';
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 10, 'TIVOLI • VÝLETNÍ PAVILON', '#4e7d5d');
+    ctx.restore();
+  }
+
+  private drawBabicka(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const fp = mapData.anchors.babicka.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Lush cozy garden yard enclosed by white picket fence!
+    ctx.fillStyle = '#9fc772';
+    roundRect(ctx, fp.x - 16, fp.y - 10, fp.w + 32, fp.h + 36, 10);
+    ctx.fill();
+
+    // Little stone garden walkway
+    ctx.fillStyle = '#dfd3b6';
+    ctx.fillRect(cx - 10, fp.y + fp.h - 4, 20, 30);
+
+    // Flower beds inside garden
+    const flowers = [
+      { x: fp.x - 2, y: fp.y + fp.h + 8, c: '#f28c9c' },
+      { x: fp.x + 12, y: fp.y + fp.h + 12, c: '#f7d24e' },
+      { x: fp.x + fp.w - 8, y: fp.y + fp.h + 10, c: '#9e7fd4' },
+      { x: fp.x + fp.w + 6, y: fp.y + fp.h + 6, c: '#f28c9c' },
+    ];
+    for (const f of flowers) {
+      ctx.fillStyle = f.c;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff9d8';
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // White picket fence border with open gate at front path
+    ctx.strokeStyle = '#f8f5ec';
+    ctx.lineWidth = 3.5;
+    ctx.setLineDash([4, 4]);
+    ctx.strokeRect(fp.x - 14, fp.y - 8, fp.w + 28, fp.h + 32);
+    ctx.setLineDash([]);
+    // Gate cutout
+    ctx.fillStyle = '#dfd3b6';
+    ctx.fillRect(cx - 12, fp.y + fp.h + 21, 24, 7);
+
+    // Cottage shadow
+    ctx.fillStyle = 'rgba(48, 52, 34, 0.27)';
+    roundRect(ctx, fp.x + 8 + shDx, fp.y + 8 + shDy, fp.w - 16, fp.h - 14, 4);
+    ctx.fill();
+
+    // Warm cream plastered Czech cottage walls
+    ctx.fillStyle = '#f8f0dc';
+    roundRect(ctx, fp.x + 8, fp.y + 20, fp.w - 16, fp.h - 24, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#99896f';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Apron-blue wooden window shutters!
+    for (const wx of [fp.x + 24, fp.x + fp.w - 36]) {
+      ctx.fillStyle = '#3c76b5';
+      ctx.fillRect(wx - 4, fp.y + fp.h - 20, 4, 10);
+      ctx.fillRect(wx + 12, fp.y + fp.h - 20, 4, 10);
+      ctx.fillStyle = '#4e677a';
+      ctx.fillRect(wx, fp.y + fp.h - 20, 12, 10);
+    }
+    // Cozy timber door
+    ctx.fillStyle = '#7d4d2c';
+    roundRect(ctx, cx - 8, fp.y + fp.h - 21, 16, 17, 4);
+    ctx.fill();
+
+    // Warm red tiled gable roof
+    ctx.fillStyle = '#c44d35';
+    roundRect(ctx, fp.x + 4, fp.y + 2, fp.w - 8, fp.h - 32, 3);
+    ctx.fill();
+    ctx.fillStyle = '#d96245';
+    ctx.fillRect(fp.x + 4, fp.y + 2, fp.w - 8, (fp.h - 32) * 0.45);
+    ctx.strokeStyle = '#7a291a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(fp.x + 4, fp.y + 2, fp.w - 8, fp.h - 32);
+
+    // Brick chimney
+    ctx.fillStyle = '#8b3e2f';
+    ctx.fillRect(fp.x + 22, fp.y + 8, 12, 12);
+    ctx.strokeStyle = '#53221a';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(fp.x + 22, fp.y + 8, 12, 12);
+
+    // Flowering plum/apricot tree right beside cottage
+    const tx = fp.x - 10;
+    const ty = fp.y + 24;
+    ctx.fillStyle = 'rgba(42, 52, 28, 0.22)';
+    ctx.beginPath();
+    ctx.arc(tx + 5, ty + 7, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#6da650';
+    ctx.beginPath();
+    ctx.arc(tx, ty, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f9dbe4';
+    for (let a = 0; a < 7; a++) {
+      ctx.beginPath();
+      ctx.arc(
+        tx + Math.cos(a * 0.9) * 8,
+        ty + Math.sin(a * 0.9) * 7,
+        3.6,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 16, 'U BABIČKY KVĚTY', '#b94e36');
+    ctx.restore();
+  }
+
+  private drawJiskra(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
+    const p = mapData.jiskraPitch;
+    const cx = p.x + p.w / 2;
+    const cy = p.y + p.h / 2;
+    const penW = Math.round(p.w * 0.16);
+    const penH = Math.round(p.h * 0.56);
+    const goalBoxW = Math.round(p.w * 0.055);
+    const goalBoxH = Math.round(p.h * 0.25);
+    const circleR = Math.round(Math.min(p.w, p.h) * 0.16);
+    const goalH = Math.round(p.h * 0.22);
+    ctx.save();
+
+    // Outer lush border
+    ctx.fillStyle = '#6e9a4e';
+    roundRect(ctx, p.x - 10, p.y - 10, p.w + 20, p.h + 20, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(66, 94, 46, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Crisp mowed stripes
+    const stripes = 10;
+    const sw = p.w / stripes;
+    for (let i = 0; i < stripes; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#5c9e47' : '#6cb055';
+      ctx.fillRect(p.x + i * sw, p.y, sw, p.h);
+    }
+
+    // Crisp white football pitch markings
+    ctx.strokeStyle = 'rgba(255, 255, 250, 0.92)';
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(p.x, p.y, p.w, p.h);
+    // Halfway line
+    ctx.beginPath();
+    ctx.moveTo(cx, p.y);
+    ctx.lineTo(cx, p.y + p.h);
+    ctx.stroke();
+    // Center circle & spot
+    ctx.beginPath();
+    ctx.arc(cx, cy, circleR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    // Penalty boxes & penalty spots
+    ctx.strokeRect(p.x, cy - penH / 2, penW, penH);
+    ctx.strokeRect(p.x + p.w - penW, cy - penH / 2, penW, penH);
+    ctx.beginPath();
+    ctx.arc(p.x + Math.round(penW * 0.68), cy, 2, 0, Math.PI * 2);
+    ctx.arc(p.x + p.w - Math.round(penW * 0.68), cy, 2, 0, Math.PI * 2);
+    ctx.fill();
+    // Small goal boxes
+    ctx.strokeRect(p.x, cy - goalBoxH / 2, goalBoxW, goalBoxH);
+    ctx.strokeRect(p.x + p.w - goalBoxW, cy - goalBoxH / 2, goalBoxW, goalBoxH);
+
+    // Corner arcs
+    for (const [ax, ay, a0, a1] of [
+      [p.x, p.y, 0, Math.PI / 2],
+      [p.x + p.w, p.y, Math.PI / 2, Math.PI],
+      [p.x + p.w, p.y + p.h, Math.PI, Math.PI * 1.5],
+      [p.x, p.y + p.h, Math.PI * 1.5, Math.PI * 2],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(ax, ay, 7, a0, a1);
+      ctx.stroke();
+    }
+
+    // Wooden goals with subtle net crosshatch
+    for (const gx of [p.x - 8, p.x + p.w]) {
+      ctx.fillStyle = 'rgba(248, 248, 246, 0.45)';
+      ctx.fillRect(gx, cy - goalH / 2, 8, goalH);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      ctx.strokeRect(gx, cy - goalH / 2, 8, goalH);
+    }
+
+    // Small club dugout on south edge
+    ctx.fillStyle = '#1f5396';
+    roundRect(ctx, cx - 28, p.y + p.h + 4, 56, 12, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#f8f6f0';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    this.drawBuildingBadge(ctx, cx, p.y - 16, 'FK JISKRA VELKÉ BŘEZNO', '#1f5396');
+    ctx.restore();
+  }
+
+  private drawTennisCourts(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
+    const courts = mapData.tennisCourts;
+    if (!courts || courts.length === 0) return;
+
+    for (const area of courts) {
+      ctx.save();
+      // Green club fenced perimeter
+      ctx.fillStyle = '#6f9c58';
+      roundRect(ctx, area.x - 6, area.y - 6, area.w + 12, area.h + 12, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#3f6234';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Divide horizontally into 3 authentic clay courts
+      const count = area.w > 180 ? 3 : area.w > 100 ? 2 : 1;
+      const gap = 8;
+      const cw = (area.w - gap * (count + 1)) / count;
+      const ch = area.h - 16;
+      const cyTop = area.y + 8;
+
+      for (let i = 0; i < count; i++) {
+        const cxLeft = area.x + gap + i * (cw + gap);
+        // Terracotta clay surface
+        ctx.fillStyle = '#c86a44';
+        ctx.fillRect(cxLeft, cyTop, cw, ch);
+
+        // White court lines
+        ctx.strokeStyle = 'rgba(255, 250, 240, 0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(cxLeft + 4, cyTop + 4, cw - 8, ch - 8);
+        // Doubles alleys
+        const alley = Math.max(5, Math.round((cw - 8) * 0.12));
+        ctx.beginPath();
+        ctx.moveTo(cxLeft + 4 + alley, cyTop + 4);
+        ctx.lineTo(cxLeft + 4 + alley, cyTop + ch - 4);
+        ctx.moveTo(cxLeft + cw - 4 - alley, cyTop + 4);
+        ctx.lineTo(cxLeft + cw - 4 - alley, cyTop + ch - 4);
+        // Service lines
+        const sTop = cyTop + ch * 0.28;
+        const sBot = cyTop + ch * 0.72;
+        ctx.moveTo(cxLeft + 4 + alley, sTop);
+        ctx.lineTo(cxLeft + cw - 4 - alley, sTop);
+        ctx.moveTo(cxLeft + 4 + alley, sBot);
+        ctx.lineTo(cxLeft + cw - 4 - alley, sBot);
+        // Center service line
+        const midX = cxLeft + cw / 2;
+        ctx.moveTo(midX, sTop);
+        ctx.lineTo(midX, sBot);
+        ctx.stroke();
+
+        // Net across the middle
+        const midY = cyTop + ch / 2;
+        ctx.strokeStyle = '#383634';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(cxLeft + 2, midY);
+        ctx.lineTo(cxLeft + cw - 2, midY);
+        ctx.stroke();
+        ctx.strokeStyle = '#f8f8f5';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cxLeft + 2, midY);
+        ctx.lineTo(cxLeft + cw - 2, midY);
+        ctx.stroke();
+      }
+
+      this.drawBuildingBadge(ctx, area.x + area.w / 2, area.y + area.h + 12, 'TENISOVÉ KURTY', '#a84d2c');
+      ctx.restore();
+    }
+  }
+
+  private drawRopik(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const pos = mapData.anchors.ropik?.pos ?? mapData.ropikPos;
+    ctx.save();
+
+    // Grassy earthen embankment around bunker
+    ctx.fillStyle = '#8aa862';
+    ctx.beginPath();
+    ctx.ellipse(pos.x, pos.y + 4, 48, 34, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(92, 112, 62, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Shadow
+    ctx.fillStyle = 'rgba(42, 46, 32, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(pos.x + shDx * 0.85, pos.y + shDy * 0.85, 32, 22, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Iconic concrete Řopík vz. 37 pillbox trapezoid/hex
+    ctx.fillStyle = '#9aa09a';
+    ctx.beginPath();
+    ctx.moveTo(pos.x - 30, pos.y + 12);
+    ctx.lineTo(pos.x - 22, pos.y - 18);
+    ctx.lineTo(pos.x + 22, pos.y - 18);
+    ctx.lineTo(pos.x + 30, pos.y + 12);
+    ctx.lineTo(pos.x + 18, pos.y + 20);
+    ctx.lineTo(pos.x - 18, pos.y + 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#585e58';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // Camouflage moss spots on roof
+    ctx.fillStyle = 'rgba(116, 134, 78, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(pos.x - 10, pos.y - 5, 11, 7, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(pos.x + 11, pos.y + 2, 9, 6, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dark embrasure firing slits facing east/west
+    ctx.fillStyle = '#252925';
+    ctx.fillRect(pos.x - 22, pos.y + 6, 10, 4);
+    ctx.fillRect(pos.x + 12, pos.y + 6, 10, 4);
+
+    // Subtle "vz. 37" concrete stamp
+    ctx.fillStyle = '#40453e';
+    ctx.font = '800 8px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('VZ. 37', pos.x, pos.y + 2);
+
+    this.drawBuildingBadge(ctx, pos.x, pos.y - 36, 'BUNKR ŘOPÍK VZ. 37', '#55604d');
+    ctx.restore();
+  }
+
+  private drawPrivozPier(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
+    const d = mapData.ferryDock;
+    ctx.save();
+    // Wooden landing approach on shore
+    ctx.fillStyle = '#c5b89a';
+    roundRect(ctx, d.x - 28, d.y - 12, 56, 40, 6);
+    ctx.fill();
+
+    // Wooden pier extending north into the Labe
+    ctx.fillStyle = '#a67a48';
+    ctx.fillRect(d.x - 20, d.y - 72, 40, 74);
+    ctx.strokeStyle = '#5c3f22';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(d.x - 20, d.y - 72, 40, 74);
+
+    // Plank seams
+    ctx.strokeStyle = 'rgba(72, 48, 24, 0.45)';
+    ctx.lineWidth = 1.2;
+    for (let y = d.y - 66; y < d.y + 2; y += 7) {
+      ctx.beginPath();
+      ctx.moveTo(d.x - 19, y);
+      ctx.lineTo(d.x + 19, y);
+      ctx.stroke();
+    }
+
+    // Mooring bollards
+    for (const bx of [d.x - 15, d.x + 15]) {
+      for (const by of [d.y - 66, d.y - 36, d.y - 6]) {
+        ctx.fillStyle = '#4e351d';
+        ctx.beginPath();
+        ctx.arc(bx, by, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d3b98e';
+        ctx.beginPath();
+        ctx.arc(bx - 1, by - 1, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Red-and-white life buoy hanging on the pier
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(d.x + 12, d.y - 48, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#d33b3b';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // Painted blue-white sign "PŘÍVOZ"
+    this.drawBuildingBadge(ctx, d.x, d.y + 18, 'PŘÍVOZ • LABE', '#1f648e');
+
+    // Opposite north bank pier at Neštědice / Povrly
+    if (mapData.ferryNorthDock) {
+      const nd = mapData.ferryNorthDock;
+      // Landing approach on north bank
+      ctx.fillStyle = '#c5b89a';
+      roundRect(ctx, nd.x - 24, nd.y - 24, 48, 30, 6);
+      ctx.fill();
+
+      // Pier extending south into the Labe
+      ctx.fillStyle = '#9c7143';
+      ctx.fillRect(nd.x - 16, nd.y - 4, 32, 48);
+      ctx.strokeStyle = '#5c3f22';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(nd.x - 16, nd.y - 4, 32, 48);
+
+      ctx.strokeStyle = 'rgba(72, 48, 24, 0.45)';
+      ctx.lineWidth = 1.2;
+      for (let y = nd.y + 4; y < nd.y + 42; y += 7) {
+        ctx.beginPath();
+        ctx.moveTo(nd.x - 15, y);
+        ctx.lineTo(nd.x + 15, y);
+        ctx.stroke();
+      }
+      for (const bx of [nd.x - 12, nd.x + 12]) {
+        for (const by of [nd.y + 4, nd.y + 38]) {
+          ctx.fillStyle = '#4e351d';
+          ctx.beginPath();
+          ctx.arc(bx, by, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      this.drawBuildingBadge(ctx, nd.x, nd.y - 22, 'NEŠTĚDICE / POVRLY', '#1f648e');
+    }
+    ctx.restore();
+  }
+
+  private drawBuildingBadge(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    text: string,
+    accent: string
+  ) {
+    ctx.save();
+    ctx.font = '800 10px "Plus Jakarta Sans", sans-serif';
+    const tw = ctx.measureText(text).width;
+    const pw = tw + 16;
+    const ph = 18;
+    ctx.fillStyle = 'rgba(255, 250, 236, 0.92)';
+    roundRect(ctx, x - pw / 2, y - ph / 2, pw, ph, 9);
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+  }
+
+  // Render static cached world onto viewport
+  public drawBase(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    timeOfDay: TimeOfDay,
+    camX: number,
+    camY: number,
+    viewW: number,
+    viewH: number
+  ) {
+    this.ensureCache(mapData, timeOfDay);
+    const sx = Math.max(0, Math.floor(camX));
+    const sy = Math.max(0, Math.floor(camY));
+    const sw = Math.min(mapData.width - sx, Math.ceil(viewW) + 4);
+    const sh = Math.min(mapData.height - sy, Math.ceil(viewH) + 4);
+    if (sw > 0 && sh > 0) {
+      ctx.drawImage(this.staticCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
+    }
+  }
+
+  // Animated Řeka Labe drawn BEFORE boats/ferry so boats float cleanly on top!
+  public drawRiver(ctx: CanvasRenderingContext2D, mapData: WorldMapData, time: number) {
+    const riverPts = getLabeRiverPoints(mapData);
+    if (!riverPts || riverPts.length < 3) return;
+    ctx.save();
+
+    // Soft sandy/pebble shoreline rim under the water edge
+    tracePoly(ctx, riverPts);
+    ctx.strokeStyle = '#d9caa2';
+    ctx.lineWidth = 18;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Compute diagonal river bounds & flow angle (WNW -> ESE)
+    const rBounds = getPolygonBounds(riverPts);
+    let flowAngle = 0.29;
+    if (mapData.labeSouthBank && mapData.labeSouthBank.length >= 2) {
+      const a = mapData.labeSouthBank[0];
+      const b = mapData.labeSouthBank[mapData.labeSouthBank.length - 1];
+      flowAngle = Math.atan2(b.y - a.y, b.x - a.x);
+    }
+    const nx = -Math.sin(flowAngle);
+    const ny = Math.cos(flowAngle);
+
+    // Layered cerulean gradient perpendicular to diagonal river flow
+    const rGrad = ctx.createLinearGradient(
+      rBounds.cx - nx * 160,
+      rBounds.cy - ny * 160,
+      rBounds.cx + nx * 160,
+      rBounds.cy + ny * 160
+    );
+    rGrad.addColorStop(0, '#3a7fa8');
+    rGrad.addColorStop(0.55, '#4b98bf');
+    rGrad.addColorStop(0.88, '#6bb3d1');
+    rGrad.addColorStop(1, '#98d0de');
+    tracePoly(ctx, riverPts);
+    ctx.fillStyle = rGrad;
+    ctx.fill();
+
+    // Clip animated current streaks & sun glints inside real river polygon
+    ctx.save();
+    tracePoly(ctx, riverPts);
+    ctx.clip();
+
+    // Flowing current streaks drifting diagonally WNW -> ESE along the river
+    ctx.strokeStyle = 'rgba(220, 245, 255, 0.30)';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    const fx = Math.cos(flowAngle);
+    const fy = Math.sin(flowAngle);
+    for (let i = 0; i < 48; i++) {
+      const lane = ((i % 7) / 6) * 0.82 + 0.09; // across river width (0..1)
+      const speed = 26 + (i % 5) * 9;
+      const sx = ((i * 195 + time * speed) % (mapData.width + 240)) - 120;
+      const northY = getLabeNorthY(mapData, sx);
+      const southY = getLabeShoreY(mapData, sx);
+      const sy = northY + (southY - northY) * lane + Math.sin(i * 1.9 + time * 1.5) * 4;
+      const len = 36 + (i % 4) * 18;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(
+        sx + fx * len * 0.5 + nx * Math.sin(time * 2 + i) * 3,
+        sy + fy * len * 0.5 + ny * Math.sin(time * 2 + i) * 3,
+        sx + fx * len,
+        sy + fy * len
+      );
+      ctx.stroke();
+    }
+
+    // Dancing golden sun glints inside the diagonal channel
+    for (let i = 0; i < 34; i++) {
+      const gx = 200 + ((i * 179 + 43) % Math.max(200, mapData.width - 240));
+      const northY = getLabeNorthY(mapData, gx);
+      const southY = getLabeShoreY(mapData, gx);
+      const gy = northY + (southY - northY) * (0.15 + ((i * 37) % 70) / 100);
+      const pulse = 0.5 + 0.5 * Math.sin(time * 3.1 + i * 2.3);
+      ctx.fillStyle = `rgba(255, 249, 214, ${pulse * 0.45})`;
+      ctx.beginPath();
+      ctx.ellipse(gx, gy, 5 + pulse * 4, 1.8, flowAngle, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Gentle foam line along real south & north banks
+    if (mapData.labeSouthBank && mapData.labeSouthBank.length >= 2) {
+      ctx.strokeStyle = 'rgba(238, 250, 255, 0.55)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      mapData.labeSouthBank.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(p.x, p.y - 2);
+        else ctx.lineTo(p.x, p.y - 2);
+      });
+      ctx.stroke();
+    }
+    if (mapData.labeNorthBank && mapData.labeNorthBank.length >= 2) {
+      ctx.strokeStyle = 'rgba(238, 250, 255, 0.38)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      mapData.labeNorthBank.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(p.x, p.y + 2);
+        else ctx.lineTo(p.x, p.y + 2);
+      });
+      ctx.stroke();
+    }
+
+    // Reeds clusters along the real curved south bank (skip ferry pier opening)
+    for (let x = 260; x < mapData.width - 40; x += 92) {
+      if (Math.abs(x - mapData.ferryDock.x) < 55) continue;
+      const sy = getLabeShoreY(mapData, x);
+      if (sy < 12 || sy > mapData.height - 20) continue;
+      const sway = Math.sin(time * 2.1 + x * 0.04) * 2.5;
+      ctx.strokeStyle = '#5c8241';
+      ctx.lineWidth = 2;
+      for (let k = -1; k <= 1; k++) {
+        ctx.beginPath();
+        ctx.moveTo(x + k * 5, sy + 4);
+        ctx.lineTo(x + k * 6 + sway, sy - 9 - Math.abs(k) * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#6f4e2e';
+      ctx.beginPath();
+      ctx.ellipse(x + sway, sy - 9, 2, 4.5, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Repaint wooden piers over shoreline edge so they extend cleanly into water
+    this.drawPrivozPier(ctx, mapData);
+
+    // Subtle river name lettering angled along the diagonal centerline
+    ctx.fillStyle = 'rgba(235, 248, 255, 0.62)';
+    ctx.font = 'italic 700 24px "Fraunces", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const lx of [920, 2060]) {
+      const ly = (getLabeNorthY(mapData, lx) + getLabeShoreY(mapData, lx)) * 0.5;
+      if (ly < 24 || ly > mapData.height - 24) continue;
+      const localAngle = Math.atan2(
+        (getLabeNorthY(mapData, lx + 40) + getLabeShoreY(mapData, lx + 40)) * 0.5 - ly,
+        40
+      );
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(localAngle);
+      ctx.fillText('Řeka Labe', 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // Animated flags, chimney smoke, trees, street signs, signposts, and atmospheric glaze
+  public drawForegroundWorld(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    timeOfDay: TimeOfDay,
+    time: number,
+    camX: number,
+    camY: number,
+    viewW: number,
+    viewH: number
+  ) {
+    const tInfo = TIME_LABELS[timeOfDay];
+    const shDx = Math.cos(tInfo.shadowAngle) * tInfo.shadowLen;
+    const shDy = Math.sin(tInfo.shadowAngle) * tInfo.shadowLen;
+
+    // 1. Waving flags on municipal hall, chateau & Řopík bunker
+    const uradFp = mapData.anchors.urad.footprint;
+    drawFlag(ctx, uradFp.x + 12, uradFp.y + 18, time, 'czech', 42);
+    drawFlag(ctx, uradFp.x + uradFp.w - 12, uradFp.y + 18, time + 0.8, 'village', 40);
+    const ropikPos = mapData.anchors.ropik?.pos ?? mapData.ropikPos;
+    drawFlag(ctx, ropikPos.x + 2, ropikPos.y - 12, time + 1.4, 'czech', 34);
+    const zFp = mapData.anchors.zamek.footprint;
+    drawFlag(ctx, zFp.x + 18, zFp.y + zFp.h - 28, time + 0.4, 'pennant', 28);
+
+    // 2. Gentle summer steam/smoke puffs from brewery chimney & cottage
+    this.drawSmokePuff(
+      ctx,
+      mapData.anchors.pivovar.footprint.x + mapData.anchors.pivovar.footprint.w - 26,
+      mapData.anchors.pivovar.footprint.y + 14,
+      time,
+      1.1
+    );
+    this.drawSmokePuff(
+      ctx,
+      mapData.anchors.babicka.footprint.x + 28,
+      mapData.anchors.babicka.footprint.y + 12,
+      time + 2.3,
+      0.55
+    );
+
+    // 3. Trees from mapData.trees gently swaying in summer breeze
+    const pad = 60;
+    for (const tree of mapData.trees) {
+      if (
+        tree.x < camX - pad ||
+        tree.x > camX + viewW + pad ||
+        tree.y < camY - pad ||
+        tree.y > camY + viewH + pad
+      ) {
+        continue;
+      }
+      const swayX = Math.sin(time * 1.45 + tree.x * 0.02 + tree.y * 0.01) * 1.8;
+      const swayY = Math.cos(time * 1.2 + tree.x * 0.015) * 0.9;
+      const r = tree.r;
+
+      // Ground shadow
+      ctx.fillStyle = 'rgba(42, 54, 28, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(tree.x + shDx * 0.78, tree.y + shDy * 0.78 + 4, r * 1.05, r * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Trunk stub
+      ctx.fillStyle = '#6f4c30';
+      ctx.fillRect(tree.x - 2.5, tree.y - 2, 5, 9);
+
+      // Base foliage shade
+      const baseGreen =
+        tree.shade > 0.6 ? '#4e813c' : tree.shade > 0.35 ? '#5d9444' : '#6ea44e';
+      const lightGreen =
+        tree.shade > 0.6 ? '#6ca34f' : tree.shade > 0.35 ? '#7eb55b' : '#92c86a';
+
+      ctx.fillStyle = baseGreen;
+      ctx.beginPath();
+      ctx.arc(tree.x + swayX, tree.y - 5 + swayY, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Secondary painted canopy lobes
+      ctx.beginPath();
+      ctx.arc(tree.x - r * 0.48 + swayX, tree.y - 2 + swayY, r * 0.62, 0, Math.PI * 2);
+      ctx.arc(tree.x + r * 0.46 + swayX, tree.y - 1 + swayY, r * 0.58, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sunlit upper-left crown highlight
+      ctx.fillStyle = lightGreen;
+      ctx.beginPath();
+      ctx.arc(tree.x - r * 0.22 + swayX, tree.y - r * 0.36 + swayY, r * 0.56, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(220, 240, 148, 0.32)';
+      ctx.beginPath();
+      ctx.arc(tree.x - r * 0.32 + swayX, tree.y - r * 0.46 + swayY, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 4. Authentic blue Czech street signs
+    for (const s of mapData.streetSigns) {
+      if (
+        s.x < camX - 120 ||
+        s.x > camX + viewW + 120 ||
+        s.y < camY - 60 ||
+        s.y > camY + viewH + 60
+      ) {
+        continue;
+      }
+      this.drawStreetSign(ctx, s.x, s.y, s.name);
+    }
+
+    // 5. Yellow-and-white Czech tourist/cycle signposts
+    for (const sp of mapData.signposts) {
+      if (
+        sp.x < camX - 160 ||
+        sp.x > camX + viewW + 160 ||
+        sp.y < camY - 80 ||
+        sp.y > camY + viewH + 80
+      ) {
+        continue;
+      }
+      this.drawTouristSignpost(ctx, sp.x, sp.y, sp.text, sp.sub);
+    }
+
+    // 6. Subtle dynamic time-of-day atmospheric tint + warm soft vignette
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const dprW = ctx.canvas.width;
+    const dprH = ctx.canvas.height;
+    if (tInfo.tint) {
+      ctx.fillStyle = tInfo.tint;
+      ctx.fillRect(0, 0, dprW, dprH);
+    }
+    const vig = ctx.createRadialGradient(
+      dprW * 0.5,
+      dprH * 0.5,
+      Math.min(dprW, dprH) * 0.34,
+      dprW * 0.5,
+      dprH * 0.5,
+      Math.max(dprW, dprH) * 0.72
+    );
+    vig.addColorStop(0, 'rgba(255, 248, 224, 0)');
+    vig.addColorStop(
+      1,
+      timeOfDay === 'zlata' ? 'rgba(128, 72, 24, 0.22)' : 'rgba(66, 56, 36, 0.14)'
+    );
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, dprW, dprH);
+    ctx.restore();
+  }
+
+  private drawSmokePuff(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    scale: number
+  ) {
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const p = (time * 0.26 + i * 0.25) % 1;
+      const px = x + p * 26 * scale + Math.sin(time + i * 2) * 3;
+      const py = y - p * 42 * scale;
+      const r = (5 + p * 11) * scale;
+      ctx.fillStyle = `rgba(252, 248, 238, ${(1 - p) * 0.44})`;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawStreetSign(ctx: CanvasRenderingContext2D, x: number, y: number, name: string) {
+    ctx.save();
+    ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
+    const w = ctx.measureText(name).width + 14;
+    const h = 17;
+    // Soft shadow
+    ctx.fillStyle = 'rgba(30, 32, 24, 0.24)';
+    roundRect(ctx, x - w / 2 + 2, y - h / 2 + 2, w, h, 3);
+    ctx.fill();
+    // Czech municipal blue plaque
+    ctx.fillStyle = '#1f539c';
+    roundRect(ctx, x - w / 2, y - h / 2, w, h, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name, x, y + 0.5);
+    ctx.restore();
+  }
+
+  private drawTouristSignpost(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    text: string,
+    sub?: string
+  ) {
+    ctx.save();
+    // Wooden post below sign
+    ctx.strokeStyle = '#6c5032';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 6);
+    ctx.lineTo(x, y + 24);
+    ctx.stroke();
+
+    ctx.font = '800 10px "Plus Jakarta Sans", sans-serif';
+    const w1 = ctx.measureText(text).width;
+    ctx.font = '600 8.5px "Plus Jakarta Sans", sans-serif';
+    const w2 = sub ? ctx.measureText(sub).width : 0;
+    const w = Math.max(w1, w2) + 18;
+    const h = sub ? 27 : 18;
+
+    ctx.fillStyle = 'rgba(36, 36, 24, 0.26)';
+    roundRect(ctx, x - w / 2 + 2, y - h / 2 + 2, w, h, 4);
+    ctx.fill();
+
+    // KČT yellow tourist sign
+    ctx.fillStyle = '#f2c938';
+    roundRect(ctx, x - w / 2, y - h / 2, w, h, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#8b6a12';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#2d2410';
+    ctx.font = '800 10px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, sub ? y - 4.5 : y + 0.5);
+    if (sub) {
+      ctx.font = '600 8.5px "Plus Jakarta Sans", sans-serif';
+      ctx.fillStyle = '#4a3d18';
+      ctx.fillText(sub, x, y + 7);
+    }
+    ctx.restore();
+  }
+}
+
+export { LANDMARKS };
