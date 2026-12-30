@@ -15,11 +15,11 @@ import { getLabeNorthY, getLabeShoreY } from './worldRenderer';
 
 const ROAD_WALK_CELL = 4;
 const ROAD_HALF_WIDTHS: Record<string, number> = {
-  main: 26,
-  local: 20,
-  cycleway: 18,
-  footway: 16,
-  service: 16,
+  main: 38,
+  local: 34,
+  cycleway: 32,
+  service: 30,
+  footway: 28,
 };
 
 // Precomputed fast raster mask of walkable roads, paths, squares & landmark clearings
@@ -52,28 +52,18 @@ export class RoadWalkMask {
 
     // 2. Stamp generous interaction plazas at every landmark anchor
     for (const anchor of Object.values(mapData.anchors)) {
-      this.stampDisk(anchor.interactPos.x, anchor.interactPos.y, 38, 1);
+      this.stampDisk(anchor.interactPos.x, anchor.interactPos.y, 54, 1);
     }
 
     // 3. Stamp collectibles, ferry pier clearing, and Jiskra football pitch
     for (const col of COLLECTIBLES) {
-      this.stampDisk(col.pos.x, col.pos.y, 26, 1);
+      this.stampDisk(col.pos.x, col.pos.y, 40, 1);
     }
-    this.stampDisk(mapData.ferryDock.x, mapData.ferryDock.y, 24, 1);
+    this.stampDisk(mapData.ferryDock.x, mapData.ferryDock.y, 34, 1);
 
     const jp = mapData.jiskraPitch;
     if (jp) {
-      this.stampRect(jp.x, jp.y, jp.x + jp.w, jp.y + jp.h, 1);
-    }
-
-    // 4. Carve out solid building colliders with 2px inset
-    for (const c of mapData.colliders) {
-      this.stampRect(c.x + 2, c.y + 2, c.x + c.w - 2, c.y + c.h - 2, 0);
-    }
-
-    // 5. Re-stamp core r=18 plaza at each anchor so every NPC/spawn is guaranteed walkable
-    for (const anchor of Object.values(mapData.anchors)) {
-      this.stampDisk(anchor.interactPos.x, anchor.interactPos.y, 18, 1);
+      this.stampRect(jp.x - 10, jp.y - 10, jp.x + jp.w + 10, jp.y + jp.h + 10, 1);
     }
   }
 
@@ -402,6 +392,7 @@ function resolveCircleRect(pos: Vec2, r: number, rect: Rect) {
 function clampAndResolveColliders(pos: Vec2, radius: number, mapData: WorldMapData): Vec2 {
   const out: Vec2 = { x: pos.x, y: pos.y };
   for (const rect of mapData.colliders) {
+    if (rect.w < 20 && rect.h < 20) continue;
     resolveCircleRect(out, radius, rect);
   }
   const pad = 28;
@@ -410,9 +401,9 @@ function clampAndResolveColliders(pos: Vec2, radius: number, mapData: WorldMapDa
 
   // Enforce real diagonal Labe shoreline, allowing stepping onto the wooden Přívoz pier!
   const d = mapData.ferryDock;
-  const onPierX = Math.abs(out.x - d.x) < 20;
+  const onPierX = Math.abs(out.x - d.x) < 26;
   const shoreY = getLabeShoreY(mapData, out.x);
-  const minY = onPierX ? d.y - 54 : shoreY + 18;
+  const minY = onPierX ? d.y - 54 : shoreY + 14;
   if (out.y < minY) {
     out.y = minY;
   }
@@ -420,10 +411,18 @@ function clampAndResolveColliders(pos: Vec2, radius: number, mapData: WorldMapDa
 }
 
 const TURN_ANGLES_RAD = [
-  (35 * Math.PI) / 180,
-  (-35 * Math.PI) / 180,
-  (55 * Math.PI) / 180,
-  (-55 * Math.PI) / 180,
+  (15 * Math.PI) / 180,
+  (-15 * Math.PI) / 180,
+  (30 * Math.PI) / 180,
+  (-30 * Math.PI) / 180,
+  (45 * Math.PI) / 180,
+  (-45 * Math.PI) / 180,
+  (60 * Math.PI) / 180,
+  (-60 * Math.PI) / 180,
+  (75 * Math.PI) / 180,
+  (-75 * Math.PI) / 180,
+  (82 * Math.PI) / 180,
+  (-82 * Math.PI) / 180,
 ];
 
 function rotateVec(dx: number, dy: number, angle: number, scale = 1): Vec2 {
@@ -435,7 +434,7 @@ function rotateVec(dx: number, dy: number, angle: number, scale = 1): Vec2 {
   };
 }
 
-// Smooth sliding movement resolver keeping player strictly on roads & paths when walkMask is provided
+// Smooth forgiving sliding movement resolver keeping player on roads & paths without snagging
 export function resolveMove(
   from: Vec2,
   dx: number,
@@ -447,14 +446,18 @@ export function resolveMove(
   const stepLen = Math.hypot(dx, dy);
   if (stepLen < 0.0001) return from;
 
+  // Slightly slimmer collision radius prevents snagging in tight village lanes
+  const bodyR = Math.min(radius, 7);
+
   // Classic collider + river check helper (used directly if off-mask or no mask passed)
   const freeSlide = (): Vec2 => {
     const next: Vec2 = { x: from.x + dx, y: from.y };
     for (const rect of mapData.colliders) {
-      resolveCircleRect(next, radius, rect);
+      if (rect.w < 20 && rect.h < 20) continue;
+      resolveCircleRect(next, bodyR, rect);
     }
     next.y = from.y + dy;
-    return clampAndResolveColliders(next, radius, mapData);
+    return clampAndResolveColliders(next, bodyR, mapData);
   };
 
   if (!walkMask) {
@@ -462,14 +465,16 @@ export function resolveMove(
   }
 
   // Fallback safety: if player somehow starts outside the road mask (e.g. old save),
-  // allow normal collider-checked movement (never freeze!) so they can walk straight back onto a road.
+  // allow normal collider-checked movement so they can walk straight back onto a road.
   if (!walkMask.isWalkableRoad(from.x, from.y)) {
     return freeSlide();
   }
 
-  const minProgress = Math.min(0.25, stepLen * 0.12);
+  const dirX = dx / stepLen;
+  const dirY = dy / stepLen;
+  const minProgress = Math.min(0.18, stepLen * 0.08);
   const tryCandidate = (cx: number, cy: number): Vec2 | null => {
-    const resolved = clampAndResolveColliders({ x: cx, y: cy }, radius, mapData);
+    const resolved = clampAndResolveColliders({ x: cx, y: cy }, bodyR, mapData);
     if (!walkMask.isWalkableRoad(resolved.x, resolved.y)) return null;
     if (Math.hypot(resolved.x - from.x, resolved.y - from.y) < minProgress) return null;
     return resolved;
@@ -479,25 +484,45 @@ export function resolveMove(
   const direct = tryCandidate(from.x + dx, from.y + dy);
   if (direct) return direct;
 
-  // 2. X-axis slide & Y-axis slide
+  // 2. Gather axis slides + smooth steering fan (±15°..±82°) and pick best progress along player input
+  const candidates: Vec2[] = [];
   if (Math.abs(dx) > 0.01) {
     const slideX = tryCandidate(from.x + dx, from.y);
-    if (slideX) return slideX;
+    if (slideX) candidates.push(slideX);
   }
   if (Math.abs(dy) > 0.01) {
     const slideY = tryCandidate(from.x, from.y + dy);
-    if (slideY) return slideY;
+    if (slideY) candidates.push(slideY);
   }
-
-  // 3. Gentle rotated steering vectors (±35° then ±55°) for silky turning along curved streets
-  for (let i = 0; i < TURN_ANGLES_RAD.length; i++) {
-    const scale = i < 2 ? 0.9 : 0.8;
-    const rv = rotateVec(dx, dy, TURN_ANGLES_RAD[i], scale);
+  for (const ang of TURN_ANGLES_RAD) {
+    const rv = rotateVec(dx, dy, ang, 0.96);
     const steered = tryCandidate(from.x + rv.x, from.y + rv.y);
-    if (steered) return steered;
+    if (steered) candidates.push(steered);
   }
 
-  // Pressed straight into road edge or wall — stay cleanly on the road
+  let best: Vec2 | null = null;
+  let bestScore = stepLen * 0.08;
+  for (const cand of candidates) {
+    const dot = (cand.x - from.x) * dirX + (cand.y - from.y) * dirY;
+    if (dot > bestScore) {
+      bestScore = dot;
+      best = cand;
+    }
+  }
+  if (best) return best;
+
+  // 3. Half-step gentle fallback so edges & tight corners never freeze the player
+  const halfDirect = tryCandidate(from.x + dx * 0.5, from.y + dy * 0.5);
+  if (halfDirect) return halfDirect;
+  for (const ang of TURN_ANGLES_RAD) {
+    const rv = rotateVec(dx, dy, ang, 0.55);
+    const steered = tryCandidate(from.x + rv.x, from.y + rv.y);
+    if (steered) {
+      const dot = (steered.x - from.x) * dirX + (steered.y - from.y) * dirY;
+      if (dot > 0) return steered;
+    }
+  }
+
   return from;
 }
 
