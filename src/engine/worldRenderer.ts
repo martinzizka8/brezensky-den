@@ -325,10 +325,7 @@ export class WorldRenderer {
     // 2. Park, meadow & pitch polygons
     this.drawParkPolygons(ctx, mapData);
 
-    // 3. Sportovní areál Pískovna inline oval (drawn subtly only if clear of river & buildings)
-    this.drawPiskovnaOval(ctx, mapData);
-
-    // 4. Small inland ponds (chateau park pond etc.)
+    // 3. Small inland ponds (chateau park pond etc.)
     this.drawInlandPonds(ctx, mapData);
 
     // 5. Roads (layered: curbs first, then surfaces, then markings)
@@ -461,60 +458,6 @@ export class WorldRenderer {
       }
       ctx.restore();
     }
-  }
-
-  private drawPiskovnaOval(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
-    const ov = mapData.piskovnaOval;
-    if (!ov || ov.rx <= 0 || ov.ry <= 0) return;
-
-    // Skip if oval overlaps the Labe river or any real building footprint
-    const shoreY = getLabeShoreY(mapData, ov.cx);
-    if (ov.cy - ov.ry - 24 < shoreY + 12) return;
-    for (const b of mapData.buildings) {
-      for (const p of b.points) {
-        const dx = (p.x - ov.cx) / (ov.rx + 26);
-        const dy = (p.y - ov.cy) / (ov.ry + 24);
-        if (dx * dx + dy * dy < 1) return;
-      }
-    }
-
-    const { cx, cy, rx, ry } = ov;
-    ctx.save();
-    ctx.globalAlpha = 0.88;
-    // Outer soft gravel shoulder
-    ctx.fillStyle = '#dacba4';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx + 16, ry + 14, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Smooth asphalt inline skating oval
-    ctx.fillStyle = '#8d9296';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx + 8, ry + 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Crisp outer lane line
-    ctx.strokeStyle = 'rgba(250, 246, 232, 0.82)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx + 4, ry + 4, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Grassy infield
-    ctx.fillStyle = '#9ac070';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx - 10, ry - 10, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(250,246,232,0.75)';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    // Subtle infield label
-    ctx.fillStyle = 'rgba(54, 72, 38, 0.78)';
-    ctx.font = '700 9.5px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('INLINE OKRUH', cx, cy + 3);
-    ctx.restore();
   }
 
   private drawInlandPonds(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
