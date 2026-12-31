@@ -3,6 +3,47 @@
 
 type AudioCtx = AudioContext;
 
+// Warm gentle Czech summer folk guitar arpeggio (G -> Em -> C -> D7) at ~92 BPM
+const MUSIC_STEP_MS = Math.round((60 / 92 / 2) * 1000); // ~326 ms eighth notes
+const FOLK_ARPEGGIO: ReadonlyArray<{ note: number; amp: number; dur: number }> = [
+  // G major
+  { note: 98.0, amp: 0.95, dur: 1.25 },
+  { note: 196.0, amp: 0.72, dur: 0.78 },
+  { note: 246.94, amp: 0.75, dur: 0.75 },
+  { note: 293.66, amp: 0.8, dur: 0.75 },
+  { note: 392.0, amp: 0.84, dur: 0.95 },
+  { note: 293.66, amp: 0.68, dur: 0.7 },
+  { note: 246.94, amp: 0.7, dur: 0.7 },
+  { note: 293.66, amp: 0.65, dur: 0.68 },
+  // E minor
+  { note: 82.41, amp: 0.95, dur: 1.25 },
+  { note: 164.81, amp: 0.72, dur: 0.78 },
+  { note: 196.0, amp: 0.75, dur: 0.75 },
+  { note: 246.94, amp: 0.8, dur: 0.75 },
+  { note: 329.63, amp: 0.84, dur: 0.95 },
+  { note: 246.94, amp: 0.68, dur: 0.7 },
+  { note: 196.0, amp: 0.7, dur: 0.7 },
+  { note: 246.94, amp: 0.65, dur: 0.68 },
+  // C major
+  { note: 130.81, amp: 0.95, dur: 1.25 },
+  { note: 196.0, amp: 0.72, dur: 0.78 },
+  { note: 261.63, amp: 0.76, dur: 0.75 },
+  { note: 329.63, amp: 0.8, dur: 0.75 },
+  { note: 392.0, amp: 0.82, dur: 0.95 },
+  { note: 329.63, amp: 0.68, dur: 0.7 },
+  { note: 261.63, amp: 0.7, dur: 0.7 },
+  { note: 329.63, amp: 0.65, dur: 0.68 },
+  // D7
+  { note: 146.83, amp: 0.95, dur: 1.25 },
+  { note: 220.0, amp: 0.72, dur: 0.78 },
+  { note: 261.63, amp: 0.76, dur: 0.75 },
+  { note: 369.99, amp: 0.8, dur: 0.75 },
+  { note: 440.0, amp: 0.82, dur: 0.95 },
+  { note: 369.99, amp: 0.68, dur: 0.7 },
+  { note: 261.63, amp: 0.7, dur: 0.7 },
+  { note: 220.0, amp: 0.64, dur: 0.72 },
+];
+
 class SoundEngine {
   private ctx: AudioCtx | null = null;
   private muted = false;
@@ -10,6 +51,10 @@ class SoundEngine {
   private ambienceTimer: number | null = null;
   private ambienceGain: GainNode | null = null;
   private ambienceRunning = false;
+  private musicEnabled = false;
+  private musicTimer: number | null = null;
+  private musicGain: GainNode | null = null;
+  private musicStep = 0;
 
   private getContext(): AudioCtx | null {
     if (typeof window === 'undefined') return null;
@@ -32,7 +77,13 @@ class SoundEngine {
       const ctx = this.getContext();
       if (!ctx) return;
       if (ctx.state === 'suspended') {
-        void ctx.resume().catch(() => {});
+        void ctx.resume().then(() => {
+          if (this.musicEnabled && !this.muted && this.musicTimer === null) {
+            this.startMusicLoop();
+          }
+        }).catch(() => {});
+      } else if (this.musicEnabled && !this.muted && this.musicTimer === null) {
+        this.startMusicLoop();
       }
     } catch {
       // ignore
@@ -43,6 +94,9 @@ class SoundEngine {
     this.muted = muted;
     if (muted) {
       this.stopAmbience();
+      this.stopMusicLoop();
+    } else if (this.musicEnabled) {
+      this.startMusicLoop();
     }
     if (this.ambienceGain && this.ctx) {
       try {
@@ -51,10 +105,129 @@ class SoundEngine {
         // ignore
       }
     }
+    if (this.musicGain && this.ctx) {
+      try {
+        this.musicGain.gain.setTargetAtTime(muted || !this.musicEnabled ? 0 : 0.022, this.ctx.currentTime, 0.25);
+      } catch {
+        // ignore
+      }
+    }
   }
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public isMusicEnabled(): boolean {
+    return this.musicEnabled;
+  }
+
+  public setMusicEnabled(enabled: boolean): void {
+    this.musicEnabled = enabled;
+    if (enabled && !this.muted) {
+      this.unlock();
+      this.startMusicLoop();
+    } else {
+      this.stopMusicLoop();
+    }
+    if (this.musicGain && this.ctx) {
+      try {
+        this.musicGain.gain.setTargetAtTime(enabled && !this.muted ? 0.022 : 0, this.ctx.currentTime, 0.25);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private playGuitarPluck(freq: number, amp: number, duration: number): void {
+    if (this.muted || !this.musicEnabled) return;
+    try {
+      const ctx = this.getContext();
+      if (!ctx || ctx.state === 'suspended') return;
+      if (!this.musicGain) {
+        this.musicGain = ctx.createGain();
+        this.musicGain.gain.value = 0.022;
+        this.musicGain.connect(ctx.destination);
+      }
+      const now = ctx.currentTime;
+      const oscMain = ctx.createOscillator();
+      const oscHarm = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const env = ctx.createGain();
+
+      // Warm nylon/acoustic blend: triangle body + gentle sine overtone
+      oscMain.type = 'triangle';
+      oscMain.frequency.setValueAtTime(freq, now);
+      oscHarm.type = 'sine';
+      oscHarm.frequency.setValueAtTime(freq * 2, now);
+
+      const harmGain = ctx.createGain();
+      harmGain.gain.value = 0.24;
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.min(1800, freq * 4.2), now);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(360, freq * 1.9), now + duration * 0.75);
+
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(amp, now + 0.014);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      oscMain.connect(filter);
+      oscHarm.connect(harmGain);
+      harmGain.connect(filter);
+      filter.connect(env);
+      env.connect(this.musicGain);
+
+      oscMain.start(now);
+      oscHarm.start(now);
+      oscMain.stop(now + duration + 0.04);
+      oscHarm.stop(now + duration + 0.04);
+    } catch {
+      // ignore
+    }
+  }
+
+  private startMusicLoop(): void {
+    if (typeof window === 'undefined' || !this.musicEnabled || this.muted || this.musicTimer !== null) return;
+    try {
+      const ctx = this.getContext();
+      if (!ctx) return;
+      if (!this.musicGain) {
+        this.musicGain = ctx.createGain();
+        this.musicGain.gain.value = 0.022;
+        this.musicGain.connect(ctx.destination);
+      } else {
+        this.musicGain.gain.setTargetAtTime(0.022, ctx.currentTime, 0.25);
+      }
+
+      const tick = () => {
+        if (!this.musicEnabled || this.muted) {
+          this.stopMusicLoop();
+          return;
+        }
+        const entry = FOLK_ARPEGGIO[this.musicStep % FOLK_ARPEGGIO.length];
+        this.playGuitarPluck(entry.note, entry.amp, entry.dur);
+        this.musicStep = (this.musicStep + 1) % FOLK_ARPEGGIO.length;
+        // Tiny gentle humanization (~±8 ms)
+        const jitter = (Math.random() - 0.5) * 14;
+        this.musicTimer = window.setTimeout(tick, MUSIC_STEP_MS + jitter);
+      };
+
+      tick();
+    } catch {
+      this.stopMusicLoop();
+    }
+  }
+
+  private stopMusicLoop(): void {
+    if (this.musicTimer !== null && typeof window !== 'undefined') {
+      try {
+        window.clearTimeout(this.musicTimer);
+      } catch {
+        // ignore
+      }
+      this.musicTimer = null;
+    }
   }
 
   private playTone(

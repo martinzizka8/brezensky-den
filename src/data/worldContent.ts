@@ -18,8 +18,19 @@ import type {
   TimeOfDay,
 } from '../types/game';
 import mapData from './velkeBreznoMap.json';
+import postcardPhotosRaw from './postcardPhotos.json';
+import {
+  EXTRA_COLLECTIBLES,
+  EXTRA_ITEMS,
+  EXTRA_LANDMARKS,
+  EXTRA_NPCS,
+  EXTRA_POSTCARDS,
+  EXTRA_QUESTS,
+  buildExtraNpcDialogue,
+} from './extraZonesContent';
 
 const ASSET_BASE = `${import.meta.env.BASE_URL}assets/`;
+const POSTCARD_PHOTOS = postcardPhotosRaw as Record<string, { file: string; credit: string }>;
 
 export const HEROES: Record<HeroId, HeroDef> = {
   matej: {
@@ -51,6 +62,7 @@ export const HEROES: Record<HeroId, HeroDef> = {
 export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   babicka: {
     id: 'babicka',
+    zoneId: 'velke_brezno',
     name: 'Zahradnictví Kolev (babička Květa)',
     shortName: 'Zahradnictví Kolev',
     address: 'Klášterní 55, Velké Březno',
@@ -61,6 +73,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   coop: {
     id: 'coop',
+    zoneId: 'velke_brezno',
     name: 'Coop Jednota & AlzaBox',
     shortName: 'Coop & AlzaBox',
     address: 'Centrum obce, Velké Březno',
@@ -71,6 +84,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   zamek: {
     id: 'zamek',
+    zoneId: 'velke_brezno',
     name: 'Státní zámek Velké Březno',
     shortName: 'Zámek',
     address: 'Zámecká 63, Velké Březno',
@@ -81,6 +95,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   nadrazi: {
     id: 'nadrazi',
+    zoneId: 'velke_brezno',
     name: 'Nádraží & Zubrnická železnice',
     shortName: 'Nádraží',
     address: 'Nádražní ulice, Velké Březno',
@@ -91,6 +106,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   privoz: {
     id: 'privoz',
+    zoneId: 'velke_brezno',
     name: 'Přívoz Velké Březno–Povrly',
     shortName: 'Přívoz',
     address: 'Labské nábřeží, Velké Březno',
@@ -101,6 +117,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   pivovar: {
     id: 'pivovar',
+    zoneId: 'velke_brezno',
     name: 'Pivovar Březňák',
     shortName: 'Pivovar',
     address: 'Pivovarská ulice, Velké Březno',
@@ -111,6 +128,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   tivoli: {
     id: 'tivoli',
+    zoneId: 'velke_brezno',
     name: 'Restaurace Tivoli',
     shortName: 'Tivoli',
     address: 'Alej sportovců, Velké Březno',
@@ -121,6 +139,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   jiskra: {
     id: 'jiskra',
+    zoneId: 'velke_brezno',
     name: 'Hřiště FK Jiskra Velké Březno',
     shortName: 'FK Jiskra',
     address: 'Alej sportovců u Tivoli a Přívozu',
@@ -131,6 +150,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   ropik: {
     id: 'ropik',
+    zoneId: 'velke_brezno',
     name: 'Bunkr Řopík vz. 37 (O3/23)',
     shortName: 'Bunkr Řopík',
     address: 'Labská stezka, severně od Starého zámku',
@@ -141,6 +161,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   urad: {
     id: 'urad',
+    zoneId: 'velke_brezno',
     name: 'Obecní úřad Velké Březno',
     shortName: 'Obecní úřad',
     address: 'Děčínská 211, Velké Březno',
@@ -151,6 +172,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   skola1: {
     id: 'skola1',
+    zoneId: 'velke_brezno',
     name: 'ZŠ Velké Březno — hlavní budova',
     shortName: 'ZŠ Školní 87',
     address: 'Školní 87, Velké Březno',
@@ -161,6 +183,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   jidelna: {
     id: 'jidelna',
+    zoneId: 'velke_brezno',
     name: 'Školní jídelna',
     shortName: 'Školní jídelna',
     address: 'u ZŠ Školní 87, Velké Březno',
@@ -171,6 +194,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   skola2: {
     id: 'skola2',
+    zoneId: 'velke_brezno',
     name: 'Stará národní škola — nižší stupeň',
     shortName: 'Stará národní',
     address: 'Školní 228, Velké Březno',
@@ -181,6 +205,7 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
   },
   skolka: {
     id: 'skolka',
+    zoneId: 'velke_brezno',
     name: 'Mateřská škola Velké Březno',
     shortName: 'MŠ Školka',
     address: 'Alej sportovců 286, Velké Březno',
@@ -189,11 +214,13 @@ export const LANDMARKS: Record<LandmarkId, LandmarkDef> = {
     color: '#ca8a04',
     funFact: 'Mateřská škola stojí přímo u Aleje sportovců nedaleko hřiště a labské zeleně, takže si tu předškoláci užívají procházky i pohyb na čerstvém vzduchu.',
   },
-};
+  ...(EXTRA_LANDMARKS as Record<string, LandmarkDef>),
+} as Record<LandmarkId, LandmarkDef>;
 
 export const NPCS: Record<NpcId, NpcDef> = {
   babicka: {
     id: 'babicka',
+    zoneId: 'velke_brezno',
     name: 'Babička Květa',
     role: 'U Zahradnictví Kolev (Klášterní 55)',
     landmarkId: 'babicka',
@@ -213,6 +240,7 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   zdena: {
     id: 'zdena',
+    zoneId: 'velke_brezno',
     name: 'Paní Zdena',
     role: 'Vedoucí Coop Jednota & znalkyně všech klepů',
     landmarkId: 'coop',
@@ -231,10 +259,11 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   hana: {
     id: 'hana',
+    zoneId: 'velke_brezno',
     name: 'Kastelán Miloš',
     role: 'Kastelán Státního zámku Velké Březno',
     landmarkId: 'zamek',
-    portrait: 'svg:milos',
+    portrait: `${ASSET_BASE}portrait-milos.jpg`,
     shirtColor: '#4b5563',
     hairColor: '#52525b',
     greetingLines: [
@@ -249,6 +278,7 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   franta: {
     id: 'franta',
+    zoneId: 'velke_brezno',
     name: 'Strojvůdce Radek',
     role: 'Zubrnická museální železnice T3',
     landmarkId: 'nadrazi',
@@ -268,6 +298,7 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   pepa: {
     id: 'pepa',
+    zoneId: 'velke_brezno',
     name: 'Převozník Tomáš',
     role: 'Převozník (Velké Březno – Povrly)',
     landmarkId: 'privoz',
@@ -287,6 +318,7 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   jaroslav: {
     id: 'jaroslav',
+    zoneId: 'velke_brezno',
     name: 'Pan Jaroslav',
     role: 'Místní kronikář & sběratel pivovarské historie',
     landmarkId: 'pivovar',
@@ -306,6 +338,7 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   mirek: {
     id: 'mirek',
+    zoneId: 'velke_brezno',
     name: 'Trenér Mirek',
     role: 'Trenér FK Jiskra Velké Březno',
     landmarkId: 'jiskra',
@@ -324,6 +357,7 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   tomas: {
     id: 'tomas',
+    zoneId: 'velke_brezno',
     name: 'Průvodce Honza',
     role: 'Průvodce muzea Řopík vz. 37',
     landmarkId: 'ropik',
@@ -343,6 +377,7 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   tajemnice: {
     id: 'tajemnice',
+    zoneId: 'velke_brezno',
     name: 'Starostka Zuzana',
     role: 'Starostka obce Velké Březno',
     landmarkId: 'urad',
@@ -361,10 +396,11 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   karel: {
     id: 'karel',
+    zoneId: 'velke_brezno',
     name: 'Ředitel Standa',
     role: 'Ředitel ZŠ Velké Březno (Školní 87)',
     landmarkId: 'skola1',
-    portrait: 'svg:karel',
+    portrait: `${ASSET_BASE}portrait-standa.jpg`,
     shirtColor: '#2563eb',
     hairColor: '#6b7280',
     hatColor: '#1e3a8a',
@@ -380,10 +416,11 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   jarka: {
     id: 'jarka',
+    zoneId: 'velke_brezno',
     name: 'Paní Dominika',
     role: 'Vedoucí školní jídelny',
     landmarkId: 'jidelna',
-    portrait: 'svg:jarka',
+    portrait: `${ASSET_BASE}portrait-dominika.jpg`,
     shirtColor: '#f8fafc',
     hairColor: '#92400e',
     hatColor: '#ffffff',
@@ -399,10 +436,11 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   jana: {
     id: 'jana',
+    zoneId: 'velke_brezno',
     name: 'Paní učitelka Ivana',
     role: 'Učitelka 1. stupně (Stará národní)',
     landmarkId: 'skola2',
-    portrait: 'svg:jana',
+    portrait: `${ASSET_BASE}portrait-ivana.jpg`,
     shirtColor: '#0f766e',
     hairColor: '#5b3a29',
     greetingLines: [
@@ -417,10 +455,11 @@ export const NPCS: Record<NpcId, NpcDef> = {
   },
   lucka: {
     id: 'lucka',
+    zoneId: 'velke_brezno',
     name: 'Paní ředitelka Pavla',
     role: 'Ředitelka MŠ (třída Berušek)',
     landmarkId: 'skolka',
-    portrait: 'svg:lucka',
+    portrait: `${ASSET_BASE}portrait-pavla.jpg`,
     shirtColor: '#e11d48',
     hairColor: '#78350f',
     greetingLines: [
@@ -433,7 +472,8 @@ export const NPCS: Record<NpcId, NpcDef> = {
       'Sluníčkový pozdrav na cestu, hlavně opatrně kolem pískoviště!',
     ],
   },
-};
+  ...(EXTRA_NPCS as Record<string, NpcDef>),
+} as Record<NpcId, NpcDef>;
 
 export const ITEMS: Record<InventoryItemId, InventoryItemDef> = {
   ubrousek: {
@@ -559,50 +599,57 @@ export const ITEMS: Record<InventoryItemId, InventoryItemDef> = {
     description: 'Edmondsonova jízdenka směr Zubrnice z dob prvních výletních vlaků.',
     isCollectible: true,
   },
-};
+  ...(EXTRA_ITEMS as Record<string, InventoryItemDef>),
+} as Record<InventoryItemId, InventoryItemDef>;
 
 export const COLLECTIBLES: CollectibleDef[] = [
   {
     id: 'tacek',
+    zoneId: 'velke_brezno',
     itemId: 'tacek',
     name: 'Cibichův smaltovaný tácek',
     hint: 'Severně od Pivovaru, cestou ke Starému zámku a ulici Klášterní.',
     pos: {
-      x: Math.round(mapData.anchors.pivovar.interactPos.x + 88),
-      y: Math.round(mapData.anchors.pivovar.interactPos.y - 160),
+      x: Math.round(mapData.anchors.pivovar!.interactPos.x + 88),
+      y: Math.round(mapData.anchors.pivovar!.interactPos.y - 160),
     },
     icon: '🏅',
     description: 'Zapomenutý sběratelský kousek z pivovarské tradice kolem Pivovarské ulice.',
   },
   {
     id: 'zalud',
+    zoneId: 'velke_brezno',
     itemId: 'zalud',
     name: 'Zlatý žalud hraběte Chotka',
     hint: 'Jihovýchodně od zámku, v klidnějším cípu Zámeckého parku.',
     pos: {
-      x: Math.round(mapData.anchors.zamek.interactPos.x + 160),
-      y: Math.round(mapData.anchors.zamek.interactPos.y + 70),
+      x: Math.round(mapData.anchors.zamek!.interactPos.x + 160),
+      y: Math.round(mapData.anchors.zamek!.interactPos.y + 70),
     },
     icon: '🌰',
     description: 'Pozlacená kuriozita ze zámeckého parku, kterou snad upustil samotný páv Ferdinand.',
   },
   {
     id: 'jizdenka',
+    zoneId: 'velke_brezno',
     itemId: 'jizdenka',
     name: 'Stará kartonová jízdenka',
     hint: 'U železničních kolejí mezi nádražím a cestou k restauraci Tivoli.',
     pos: {
-      x: Math.round(mapData.anchors.nadrazi.interactPos.x - 105),
-      y: Math.round(mapData.anchors.nadrazi.interactPos.y - 135),
+      x: Math.round(mapData.anchors.nadrazi!.interactPos.x - 105),
+      y: Math.round(mapData.anchors.nadrazi!.interactPos.y - 135),
     },
     icon: '🎟️',
     description: 'Pravý kousek nostalgie z lokálky Velké Březno – Zubrnice.',
   },
+  ...EXTRA_COLLECTIBLES,
 ];
 
 export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   babicka: {
     id: 'babicka',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['babicka'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['babicka'].file}`, photoCredit: POSTCARD_PHOTOS['babicka'].credit } : {}),
     title: 'Zahradnictví Kolev na Klášterní',
     subtitle: 'Muškáty, skleníky a sobotní ráno',
     realFact: 'Zahradnictví Kolev na Klášterní 55 patří k oblíbeným zastávkám místních — jen pár kroků od Pivovaru i centra Velkého Března.',
@@ -612,6 +659,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   coop: {
     id: 'coop',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['coop'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['coop'].file}`, photoCredit: POSTCARD_PHOTOS['coop'].credit } : {}),
     title: 'Coop Jednota & AlzaBox',
     subtitle: 'Křižovatka sousedského života',
     realFact: 'Moderní obec spojuje tradiční prodejnu s chytrými výdejními boxy — sobotní fronta na čerstvé rohlíky ale zůstává neoficiálním obecním fórem.',
@@ -621,6 +670,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   zamek: {
     id: 'zamek',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['zamek'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['zamek'].file}`, photoCredit: POSTCARD_PHOTOS['zamek'].credit } : {}),
     title: 'Státní zámek Velké Březno',
     subtitle: 'Empír roku 1845 & rod Chotků',
     realFact: 'Nový zámek nechal v letech 1842–1845 vystavět hrabě Karel Chotek, slavný nejvyšší purkrabí Českého království. Vyrůstala zde a ráda se vracela i Žofie Chotková, pozdější choť Františka Ferdinanda d’Este.',
@@ -630,6 +681,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   nadrazi: {
     id: 'nadrazi',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['nadrazi'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['nadrazi'].file}`, photoCredit: POSTCARD_PHOTOS['nadrazi'].credit } : {}),
     title: 'Zubrnická museální železnice',
     subtitle: 'Lokálka T3 & motoráček M131',
     realFact: 'Trať z Velkého Března do Lovečkovic a Verneřic byla otevřena roku 1890. Dnes je živým muzeem a oblíbenou turistickou linkou T3 směřující ke skanzenu v Zubrnicích.',
@@ -639,6 +692,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   privoz: {
     id: 'privoz',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['privoz'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['privoz'].file}`, photoCredit: POSTCARD_PHOTOS['privoz'].credit } : {}),
     title: 'Přívoz Velké Březno–Povrly',
     subtitle: 'Přes vody Labe s větrem ve vlasech',
     realFact: 'Historický labský přívoz spojuje pravý břeh u Velkého Března s obcí Povrly na levém břehu. Patří k nejkouzelnějším zastávkám podél mezinárodní Labské stezky.',
@@ -648,6 +703,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   pivovar: {
     id: 'pivovar',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['pivovar'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['pivovar'].file}`, photoCredit: POSTCARD_PHOTOS['pivovar'].credit } : {}),
     title: 'Pivovar Březňák & Viktor Cibich',
     subtitle: 'Pivovarská ulice a slavný knír',
     realFact: 'Pivovar má kořeny v roce 1753 a jeho etiketě dal nezapomenutelnou tvář skutečný přednosta stanice Viktor Cibich (1856–1916). Průmyslové vaření piva přímo v historickém areálu nedávno skončilo, ale jeho dědictví je v obci pořád živé.',
@@ -657,6 +714,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   tivoli: {
     id: 'tivoli',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['tivoli'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['tivoli'].file}`, photoCredit: POSTCARD_PHOTOS['tivoli'].credit } : {}),
     title: 'Restaurace Tivoli',
     subtitle: 'Posezení v Aleji sportovců',
     realFact: 'Restaurace Tivoli leží v Aleji sportovců nedaleko labského nábřeží a nádraží. Je tradičním místem pro srazy místních sportovců i žíznivých výletníků z Kozího vrchu.',
@@ -666,6 +725,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   jiskra: {
     id: 'jiskra',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['jiskra'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['jiskra'].file}`, photoCredit: POSTCARD_PHOTOS['jiskra'].credit } : {}),
     title: 'FK Jiskra Velké Březno',
     subtitle: 'Zeleno-bílé fotbalové srdce',
     realFact: 'Klub FK Jiskra Velké Březno sdružuje generace místních hráčů i fanoušků. Hřiště leží u Labe s malebnou kulisou kopců Českého středohoří, včetně blízkého Kozího vrchu (379 m n. m.).',
@@ -675,6 +736,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   ropik: {
     id: 'ropik',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['ropik'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['ropik'].file}`, photoCredit: POSTCARD_PHOTOS['ropik'].credit } : {}),
     title: 'Valtířov — Řopík vz. 37 & Pískovna',
     subtitle: 'Betonová vzpomínka na rok 1938',
     realFact: 'V místní části Valtířov leží rekreační pískovna i dochovaný objekt lehkého opevnění vz. 37 zvaný „řopík“. Je součástí československé obranné linie budované před druhou světovou válkou.',
@@ -684,6 +747,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   urad: {
     id: 'urad',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['urad'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['urad'].file}`, photoCredit: POSTCARD_PHOTOS['urad'].credit } : {}),
     title: 'Obecní úřad & Kozí vrch nad obcí',
     subtitle: 'Děčínská 211 · hlas údolí',
     realFact: 'Obecní úřad sídlí na adrese Děčínská 211 v okrese Ústí nad Labem. Nad Velkým Březnem se tyčí čedičový Kozí vrch (379 m n. m.), odkud za jasného dne uvidíte celé údolí Labe.',
@@ -693,6 +758,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   skola1: {
     id: 'skola1',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['skola1'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['skola1'].file}`, photoCredit: POSTCARD_PHOTOS['skola1'].credit } : {}),
     title: 'ZŠ Velké Březno — Školní 87',
     subtitle: 'Hlavní budova (vyšší stupeň) & ranní zvonění',
     realFact: 'Hlavní budova základní školy ve Školní ulici č. 87 slouží vyššímu stupni a vychovala už několik generací Velkobřezeňáků. Hned vedle ní najdeš školní jídelnu.',
@@ -702,6 +769,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   jidelna: {
     id: 'jidelna',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['jidelna'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['jidelna'].file}`, photoCredit: POSTCARD_PHOTOS['jidelna'].credit } : {}),
     title: 'Školní jídelna',
     subtitle: 'hned u ZŠ Školní 87 · království buchtiček',
     realFact: 'Školní jídelna stojí přímo vedle hlavní budovy základní školy na adrese Školní 87. Místní klasika v čele s buchtičkami se šodó tu spolehlivě dobije baterky každému školákovi.',
@@ -711,6 +780,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   skola2: {
     id: 'skola2',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['skola2'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['skola2'].file}`, photoCredit: POSTCARD_PHOTOS['skola2'].credit } : {}),
     title: 'Stará národní škola',
     subtitle: 'Školní 228 · nižší stupeň (1.–5. třída)',
     realFact: 'Historická budova Staré národní školy na adrese Školní 228 patří nejmladším školákům z 1. až 5. třídy. Za jejími klenutými okny voní křída, slabikáře i první školní přátelství.',
@@ -720,6 +791,8 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
   },
   skolka: {
     id: 'skolka',
+    zoneId: 'velke_brezno',
+    ...(POSTCARD_PHOTOS['skolka'] ? { photo: `${ASSET_BASE}${POSTCARD_PHOTOS['skolka'].file}`, photoCredit: POSTCARD_PHOTOS['skolka'].credit } : {}),
     title: 'Mateřská škola Velké Březno',
     subtitle: 'Alej sportovců 286 · třída Berušek',
     realFact: 'Mateřská škola stojí v Aleji sportovců č. 286 jen kousek od sportovního areálu a cesty k Labi. Je to jedno z nejveselejších míst v celé obci — obklopené zahradou, pískovištěm a dětským smíchem.',
@@ -727,11 +800,13 @@ export const POSTCARDS: Record<LandmarkId, PostcardDef> = {
     badge: 'TŘÍDA BERUŠEK',
     icon: '🧸',
   },
-};
+  ...(EXTRA_POSTCARDS as Record<string, PostcardDef>),
+} as Record<LandmarkId, PostcardDef>;
 
 export const QUESTS: Record<QuestId, QuestDef> = {
   q_babicka: {
     id: 'q_babicka',
+    zoneId: 'velke_brezno',
     title: 'Babiččin sobotní bojový plán',
     shortTitle: 'Koláč & AlzaBox',
     giver: 'babicka',
@@ -750,6 +825,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
   },
   q_pav: {
     id: 'q_pav',
+    zoneId: 'velke_brezno',
     title: 'Uprchlý zámecký páv Ferdinand',
     shortTitle: 'Páv Ferdinand',
     giver: 'hana',
@@ -767,6 +843,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
   },
   q_hurvinek: {
     id: 'q_hurvinek',
+    zoneId: 'velke_brezno',
     title: 'Hurvínek na vedlejší koleji',
     shortTitle: 'Výhybky do Zubrnic',
     giver: 'franta',
@@ -784,6 +861,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
   },
   q_privoz: {
     id: 'q_privoz',
+    zoneId: 'velke_brezno',
     title: 'Převozníkova káva a rozbouřené Labe',
     shortTitle: 'Přívoz do Povrlů',
     giver: 'pepa',
@@ -801,6 +879,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
   },
   q_cibich: {
     id: 'q_cibich',
+    zoneId: 'velke_brezno',
     title: 'Záhada kníru pana Cibicha',
     shortTitle: 'Cibichův kvíz',
     giver: 'jaroslav',
@@ -819,6 +898,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
   },
   q_jiskra: {
     id: 'q_jiskra',
+    zoneId: 'velke_brezno',
     title: 'Zakopnutá meruna a tajemství Řopíku',
     shortTitle: 'Meruna z Valtířova',
     giver: 'mirek',
@@ -837,6 +917,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
   },
   q_skola1: {
     id: 'q_skola1',
+    zoneId: 'velke_brezno',
     title: 'Zblázněný školní zvonek',
     shortTitle: 'Školní zvonek',
     giver: 'karel',
@@ -854,6 +935,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
   },
   q_jidelna: {
     id: 'q_jidelna',
+    zoneId: 'velke_brezno',
     title: 'Buchtičky se šodó u výdejního okénka',
     shortTitle: 'Školní jídelna',
     giver: 'jarka',
@@ -871,6 +953,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
   },
   q_skola2: {
     id: 'q_skola2',
+    zoneId: 'velke_brezno',
     title: 'Zelená tabule na Staré národní',
     shortTitle: 'Stará národní',
     giver: 'jana',
@@ -888,6 +971,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
   },
   q_skolka: {
     id: 'q_skolka',
+    zoneId: 'velke_brezno',
     title: 'Velký zmatek u Berušek',
     shortTitle: 'Úklid ve školce',
     giver: 'lucka',
@@ -905,6 +989,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
   },
   q_slavnost: {
     id: 'q_slavnost',
+    zoneId: 'velke_brezno',
     title: 'Hlášení obecního rozhlasu a Zámecká slavnost',
     shortTitle: 'Rozhlas & Kronika',
     giver: 'tajemnice',
@@ -921,7 +1006,8 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     unlocksPostcard: 'urad',
     miniGame: 'radio',
   },
-};
+  ...(EXTRA_QUESTS as Record<string, QuestDef>),
+} as Record<QuestId, QuestDef>;
 
 export const QUEST_ORDER: QuestId[] = [
   'q_babicka',
@@ -934,6 +1020,11 @@ export const QUEST_ORDER: QuestId[] = [
   'q_jidelna',
   'q_skola2',
   'q_skolka',
+  'q_piskovna',
+  'q_valtirov',
+  'q_kozivrch',
+  'q_povrly',
+  'q_zubrnice',
   'q_slavnost',
 ];
 
@@ -1146,6 +1237,9 @@ export function buildDialogueForNpc(
   const has = (item: InventoryItemId) => state.inventory.includes(item);
 
   // 1) BABIČKA KVĚTA (q_babicka)
+  const extraDlg = buildExtraNpcDialogue(npcId, state);
+  if (extraDlg) return extraDlg;
+
   if (npcId === 'babicka') {
     const q = state.quests.q_babicka;
     if (q.status === 'completed') {
@@ -2502,10 +2596,12 @@ export function buildDialogueForNpc(
 }
 
 export function createInitialGameState(heroId: HeroId): GameState {
-  const spawn = mapData.anchors.babicka.interactPos;
+  const spawn = mapData.anchors.babicka!.interactPos;
   return {
     phase: 'playing',
     heroId,
+    currentZone: 'velke_brezno',
+    visitedZones: ['velke_brezno'],
     playerPos: { x: spawn.x, y: spawn.y },
     playerDir: { x: 0, y: -1 },
     onBike: false,
@@ -2522,6 +2618,11 @@ export function createInitialGameState(heroId: HeroId): GameState {
       q_jidelna: { status: 'available', stage: 0, miniGameWon: false },
       q_skola2: { status: 'available', stage: 0, miniGameWon: false },
       q_skolka: { status: 'available', stage: 0, miniGameWon: false },
+      q_piskovna: { status: 'available', stage: 0, miniGameWon: false },
+      q_valtirov: { status: 'available', stage: 0, miniGameWon: false },
+      q_kozivrch: { status: 'available', stage: 0, miniGameWon: false },
+      q_povrly: { status: 'available', stage: 0, miniGameWon: false },
+      q_zubrnice: { status: 'available', stage: 0, miniGameWon: false },
       q_slavnost: { status: 'locked', stage: 0, miniGameWon: false },
     },
     activeQuestId: 'q_babicka',
@@ -2532,6 +2633,7 @@ export function createInitialGameState(heroId: HeroId): GameState {
     flags: {},
     radioVariant: null,
     bellRings: 0,
+    records: { bestInlineMs: null, bestPenaltyScore: 0, ferryZeroSplash: false },
     startedAt: Date.now(),
     finishedAt: null,
   };

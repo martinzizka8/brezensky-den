@@ -14,9 +14,9 @@ import type {
   TimeOfDay,
   ToastMessage,
   Vec2,
-  WorldMapData,
+  ZoneId,
 } from './types/game';
-import rawMapData from './data/velkeBreznoMap.json';
+import { ZONES, getZoneForLandmark, getZoneMap } from './data/zoneMaps';
 import {
   COLLECTIBLES,
   ITEMS,
@@ -39,7 +39,7 @@ import { MiniGameHost } from './components/minigames/MiniGameHost';
 import { EndingModal } from './components/EndingModal';
 
 const SAVE_KEY = 'velke-brezno-save-v1';
-const CURRENT_MAP_VERSION = 8;
+const CURRENT_MAP_VERSION = 9;
 type SavedGamePayload = GameState & { mapVersion?: number };
 const SIDE_QUESTS: QuestId[] = [
   'q_babicka',
@@ -52,16 +52,45 @@ const SIDE_QUESTS: QuestId[] = [
   'q_jidelna',
   'q_skola2',
   'q_skolka',
+  'q_piskovna',
+  'q_valtirov',
+  'q_kozivrch',
+  'q_povrly',
+  'q_zubrnice',
 ];
 
-const mapData = rawMapData as unknown as WorldMapData;
+function getSafeZoneSpawn(zoneId: ZoneId): Vec2 {
+  const zoneMap = getZoneMap(zoneId);
+  const spawnAnchorId = ZONES[zoneId].spawnAnchor;
+  const anchor = zoneMap.anchors[spawnAnchorId] ?? Object.values(zoneMap.anchors)[0];
+  let x = anchor ? anchor.interactPos.x : zoneMap.width * 0.5;
+  let y = anchor ? anchor.interactPos.y + 24 : zoneMap.height * 0.5;
+
+  // Nudge gently away from any portal trigger so travel never immediately bounces back
+  for (const portal of zoneMap.portals ?? []) {
+    const dx = x - portal.pos.x;
+    const dy = y - portal.pos.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 90) {
+      const nx = dist > 0.1 ? dx / dist : 0;
+      const ny = dist > 0.1 ? dy / dist : 1;
+      x = portal.pos.x + nx * 105;
+      y = portal.pos.y + ny * 105;
+    }
+  }
+
+  return {
+    x: Math.max(60, Math.min(zoneMap.width - 60, x)),
+    y: Math.max(60, Math.min(zoneMap.height - 60, y)),
+  };
+}
 
 function computeTimeOfDay(quests: GameState['quests']): TimeOfDay {
   const done = QUEST_ORDER.filter((id) => quests[id]?.status === 'completed').length;
   if (done <= 0) return 'rano';
   if (done <= 2) return 'dopoledne';
-  if (done <= 4) return 'poledne';
-  if (done <= 7) return 'odpoledne';
+  if (done <= 5) return 'poledne';
+  if (done <= 9) return 'odpoledne';
   return 'zlata';
 }
 
@@ -69,10 +98,10 @@ function loadSavedGame(): GameState | null {
   try {
     const raw = window.localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as SavedGamePayload;
+    const parsed = JSON.parse(raw) as Partial<SavedGamePayload>;
     if (!parsed || !parsed.heroId || !parsed.quests || !parsed.playerPos) return null;
 
-    const mergedQuests: GameState['quests'] = { ...parsed.quests };
+    const mergedQuests: GameState['quests'] = { ...parsed.quests } as GameState['quests'];
     const migratedFromBeforeV5 = (parsed.mapVersion ?? 0) < 5;
     for (const qId of QUEST_ORDER) {
       if (!mergedQuests[qId]) {
@@ -97,25 +126,46 @@ function loadSavedGame(): GameState | null {
       };
     }
 
+    const safeZone: ZoneId =
+      parsed.currentZone && ZONES[parsed.currentZone] ? parsed.currentZone : 'velke_brezno';
+    const visitedRaw = Array.isArray(parsed.visitedZones)
+      ? parsed.visitedZones.filter((z): z is ZoneId => Boolean(z && ZONES[z]))
+      : [];
+    const safeVisited: ZoneId[] = visitedRaw.length > 0 ? visitedRaw : ['velke_brezno'];
+    if (!safeVisited.includes(safeZone)) safeVisited.push(safeZone);
+
+    const safeRecords = {
+      bestInlineMs:
+        typeof parsed.records?.bestInlineMs === 'number' ? parsed.records.bestInlineMs : null,
+      bestPenaltyScore:
+        typeof parsed.records?.bestPenaltyScore === 'number' ? parsed.records.bestPenaltyScore : 0,
+      ferryZeroSplash: Boolean(parsed.records?.ferryZeroSplash),
+    };
+
+    const zoneMap = getZoneMap(safeZone);
     const outOfBounds =
       parsed.playerPos.x < 0 ||
       parsed.playerPos.y < 0 ||
-      parsed.playerPos.x > mapData.width ||
-      parsed.playerPos.y > mapData.height;
+      parsed.playerPos.x > zoneMap.width ||
+      parsed.playerPos.y > zoneMap.height;
+
+    const baseMigrated: GameState = {
+      ...(parsed as GameState),
+      currentZone: safeZone,
+      visitedZones: safeVisited,
+      records: safeRecords,
+      quests: mergedQuests,
+    };
 
     if (parsed.mapVersion !== CURRENT_MAP_VERSION || outOfBounds) {
       return {
-        ...parsed,
-        quests: mergedQuests,
-        playerPos: { ...mapData.anchors.babicka.interactPos },
+        ...baseMigrated,
+        playerPos: getSafeZoneSpawn(safeZone),
         playerDir: { x: 0, y: 1 },
       };
     }
 
-    return {
-      ...parsed,
-      quests: mergedQuests,
-    };
+    return baseMigrated;
   } catch {
     return null;
   }
@@ -138,17 +188,26 @@ function pickNextActiveQuest(quests: GameState['quests']): QuestId | null {
     'q_jidelna',
     'q_skola2',
     'q_skolka',
+    'q_piskovna',
+    'q_valtirov',
+    'q_kozivrch',
+    'q_povrly',
+    'q_zubrnice',
   ];
   for (const id of priorityOrder) {
-    if (quests[id].status === 'ready') return id;
+    if (quests[id]?.status === 'ready') return id;
   }
   for (const id of priorityOrder) {
-    if (quests[id].status === 'active') return id;
+    if (quests[id]?.status === 'active') return id;
   }
   for (const id of QUEST_ORDER) {
-    if (quests[id].status === 'available') return id;
+    if (quests[id]?.status === 'available') return id;
   }
   return null;
+}
+
+function formatSecondsCs(ms: number): string {
+  return `${(ms / 1000).toFixed(2).replace('.', ',')} s`;
 }
 
 export default function App() {
@@ -166,10 +225,11 @@ export default function App() {
   } | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [muted, setMuted] = useState(false);
+  const [musicEnabled, setMusicEnabled] = useState(false);
   const [teleportTarget, setTeleportTarget] = useState<{ pos: Vec2; nonce: number } | null>(
     null,
   );
-  const [bubbleEvent, setBubbleEvent] = useState<{
+  const [bubbleEvent] = useState<{
     npcId: NpcId;
     text: string;
     nonce: number;
@@ -178,7 +238,6 @@ export default function App() {
   const toastCounter = useRef(0);
   const lastToastRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
   const teleportNonceRef = useRef(0);
-  const bubbleNonceRef = useRef(0);
 
   const pushToast = useCallback(
     (title: string, body: string | undefined, icon: string, kind: ToastMessage['kind'] = 'info') => {
@@ -261,6 +320,26 @@ export default function App() {
     }
   }, [muted, gameState.phase]);
 
+  const handleToggleMusic = useCallback(() => {
+    soundEngine.unlock();
+    const next = !musicEnabled;
+    setMusicEnabled(next);
+    soundEngine.setMusicEnabled(next);
+    if (next && muted) {
+      setMuted(false);
+      soundEngine.setMuted(false);
+      if (gameState.phase === 'playing') {
+        soundEngine.startAmbience();
+      }
+    }
+    pushToast(
+      next ? 'Hudba zapnuta' : 'Hudba ztlumena',
+      next ? 'Hraje jemná česká výletní melodie.' : 'Zůstávají jen zvuky přírody a obce.',
+      next ? '🎶' : '🎵',
+      'info',
+    );
+  }, [musicEnabled, muted, gameState.phase, pushToast]);
+
   const handlePlayerMove = useCallback((pos: Vec2, dir: Vec2) => {
     setGameState((prev) => ({
       ...prev,
@@ -336,30 +415,107 @@ export default function App() {
     [gameState],
   );
 
+  const handleTravelZone = useCallback(
+    (targetZone: ZoneId, transport?: 'bike' | 'ferry' | 'train') => {
+      soundEngine.unlock();
+      const effectiveTransport: 'bike' | 'ferry' | 'train' =
+        transport ??
+        (targetZone === 'zubrnice' ? 'train' : targetZone === 'povrly' ? 'ferry' : 'bike');
+
+      if (effectiveTransport === 'train') {
+        soundEngine.playTrainHorn();
+      } else if (effectiveTransport === 'ferry') {
+        soundEngine.playSplash();
+      } else {
+        soundEngine.playClick();
+      }
+
+      const spawnPos = getSafeZoneSpawn(targetZone);
+      const spawnAnchorId = ZONES[targetZone].spawnAnchor;
+      teleportNonceRef.current += 1;
+      setTeleportTarget({ pos: spawnPos, nonce: teleportNonceRef.current });
+
+      setGameState((prev) => ({
+        ...prev,
+        currentZone: targetZone,
+        visitedZones: addUnique(prev.visitedZones, targetZone),
+        discoveredLandmarks: addUnique(prev.discoveredLandmarks, spawnAnchorId),
+        playerPos: spawnPos,
+        playerDir: { x: 0, y: 1 },
+      }));
+      setJournalTab(null);
+
+      if (targetZone === 'valtirov') {
+        pushToast(
+          'Vítejte ve Valtířově!',
+          'Po Labské stezce č. 2 dorazíte rovnou k Pískovně i Chotkovské hrobce.',
+          '🚲',
+          'info',
+        );
+      } else if (targetZone === 'povrly') {
+        pushToast(
+          effectiveTransport === 'ferry' ? 'Přívoz přistál v Povrlech!' : 'Vítejte v Povrlech!',
+          'Nad levým břehem se tyčí vyhlídka Kozí vrch (379 m n. m.).',
+          '⛴️',
+          'info',
+        );
+      } else if (targetZone === 'zubrnice') {
+        pushToast(
+          effectiveTransport === 'train' ? 'Hurvínek dorazil do Zubrnic!' : 'Vítejte v Zubrnicích!',
+          'Skanzen i barokní kostel sv. Maří Magdaleny jsou jen kousek od nádraží.',
+          '🚂',
+          'info',
+        );
+      } else {
+        pushToast(
+          'Zpátky ve Velkém Březně!',
+          'Vítejte doma mezi zámkem, pivovarem, školami a Labem.',
+          '🏰',
+          'info',
+        );
+      }
+    },
+    [pushToast],
+  );
+
   const handleFastTravel = useCallback(
     (landmarkId: LandmarkId) => {
-      const anchor = mapData.anchors[landmarkId];
+      const targetZone = getZoneForLandmark(landmarkId);
+      const targetMap = getZoneMap(targetZone);
+      const anchor = targetMap.anchors[landmarkId];
       if (!anchor) return;
       soundEngine.unlock();
-      soundEngine.playClick();
+      if (targetZone === 'zubrnice' && gameState.currentZone !== 'zubrnice') {
+        soundEngine.playTrainHorn();
+      } else if (targetZone === 'povrly' && gameState.currentZone !== 'povrly') {
+        soundEngine.playSplash();
+      } else {
+        soundEngine.playClick();
+      }
+      const destPos: Vec2 = {
+        x: Math.max(60, Math.min(targetMap.width - 60, anchor.interactPos.x)),
+        y: Math.max(60, Math.min(targetMap.height - 60, anchor.interactPos.y + 24)),
+      };
       teleportNonceRef.current += 1;
       setTeleportTarget({
-        pos: { x: anchor.interactPos.x, y: anchor.interactPos.y + 24 },
+        pos: destPos,
         nonce: teleportNonceRef.current,
       });
       setGameState((prev) => ({
         ...prev,
-        playerPos: { x: anchor.interactPos.x, y: anchor.interactPos.y + 24 },
+        currentZone: targetZone,
+        visitedZones: addUnique(prev.visitedZones, targetZone),
+        playerPos: destPos,
       }));
       setJournalTab(null);
       pushToast(
         `Rychlý přesun: ${LANDMARKS[landmarkId].shortName}`,
-        'Jste na místě!',
+        `${ZONES[targetZone].shortName} — jste na místě!`,
         LANDMARKS[landmarkId].icon,
         'info',
       );
     },
-    [pushToast],
+    [gameState.currentZone, pushToast],
   );
 
   const handlePinQuest = useCallback(
@@ -522,6 +678,13 @@ export default function App() {
               stage: 2,
             };
           }
+          if (itemId === 'preclik_kopecek') {
+            nextQuests.q_valtirov = {
+              ...nextQuests.q_valtirov,
+              status: nextQuests.q_valtirov.status === 'completed' ? 'completed' : 'ready',
+              stage: Math.max(nextQuests.q_valtirov.stage, 2),
+            };
+          }
           const itemDef = ITEMS[itemId];
           soundEngine.playCollect();
           pushToast(`Získáno: ${itemDef.name}`, itemDef.description, itemDef.icon, 'item');
@@ -589,7 +752,12 @@ export default function App() {
   );
 
   const handleMiniGameComplete = useCallback(
-    (payload?: { radioVariant?: RadioVariantId }) => {
+    (payload?: {
+      radioVariant?: RadioVariantId;
+      inlineMs?: number;
+      penaltyScore?: number;
+      ferryZeroSplash?: boolean;
+    }) => {
       if (!activeMiniGame) return;
       const { miniGame, questId } = activeMiniGame;
       setActiveMiniGame(null);
@@ -599,6 +767,26 @@ export default function App() {
         let nextInv = [...prev.inventory];
         let nextRadio = prev.radioVariant;
         let nextActive: QuestId | null = questId;
+
+        const prevBestInline = prev.records?.bestInlineMs ?? null;
+        const isNewInlineBest =
+          typeof payload?.inlineMs === 'number' &&
+          payload.inlineMs > 0 &&
+          (prevBestInline === null || payload.inlineMs < prevBestInline);
+
+        const nextRecords = {
+          bestInlineMs:
+            typeof payload?.inlineMs === 'number' && payload.inlineMs > 0
+              ? prevBestInline === null
+                ? payload.inlineMs
+                : Math.min(prevBestInline, payload.inlineMs)
+              : prevBestInline,
+          bestPenaltyScore:
+            typeof payload?.penaltyScore === 'number'
+              ? Math.max(prev.records?.bestPenaltyScore ?? 0, payload.penaltyScore)
+              : prev.records?.bestPenaltyScore ?? 0,
+          ferryZeroSplash: Boolean(prev.records?.ferryZeroSplash || payload?.ferryZeroSplash),
+        };
 
         if (miniGame === 'alzabox') {
           nextInv = addUnique(nextInv, 'valecek');
@@ -638,7 +826,7 @@ export default function App() {
           nextQuests.q_skola1 = {
             ...nextQuests.q_skola1,
             miniGameWon: true,
-            status: 'ready',
+            status: nextQuests.q_skola1.status === 'completed' ? 'completed' : 'ready',
             stage: Math.max(nextQuests.q_skola1.stage, 2),
           };
           nextActive = 'q_skola1';
@@ -652,7 +840,7 @@ export default function App() {
           nextQuests.q_jidelna = {
             ...nextQuests.q_jidelna,
             miniGameWon: true,
-            status: 'ready',
+            status: nextQuests.q_jidelna.status === 'completed' ? 'completed' : 'ready',
             stage: Math.max(nextQuests.q_jidelna.stage, 2),
           };
           nextActive = 'q_jidelna';
@@ -666,7 +854,7 @@ export default function App() {
           nextQuests.q_skola2 = {
             ...nextQuests.q_skola2,
             miniGameWon: true,
-            status: 'ready',
+            status: nextQuests.q_skola2.status === 'completed' ? 'completed' : 'ready',
             stage: Math.max(nextQuests.q_skola2.stage, 2),
           };
           nextActive = 'q_skola2';
@@ -680,7 +868,7 @@ export default function App() {
           nextQuests.q_skolka = {
             ...nextQuests.q_skolka,
             miniGameWon: true,
-            status: 'ready',
+            status: nextQuests.q_skolka.status === 'completed' ? 'completed' : 'ready',
             stage: Math.max(nextQuests.q_skolka.stage, 2),
           };
           nextActive = 'q_skolka';
@@ -690,17 +878,77 @@ export default function App() {
             '🐞',
             'quest',
           );
+        } else if (miniGame === 'inline_race') {
+          const timeText =
+            typeof payload?.inlineMs === 'number' && payload.inlineMs > 0
+              ? `Čas: ${formatSecondsCs(payload.inlineMs)}. `
+              : '';
+          const alreadyDone = nextQuests.q_piskovna.status === 'completed';
+          nextQuests.q_piskovna = {
+            ...nextQuests.q_piskovna,
+            miniGameWon: true,
+            status: alreadyDone ? 'completed' : 'ready',
+            stage: Math.max(nextQuests.q_piskovna.stage, 2),
+          };
+          nextActive = alreadyDone ? prev.activeQuestId : 'q_piskovna';
+          pushToast(
+            isNewInlineBest ? 'Nový osobní rekord na Pískovně!' : 'Časovka na Pískovně zajeta!',
+            alreadyDone
+              ? `${timeText}Zapsáno do výletního pasu.`
+              : `${timeText}Vyzvedněte si u Patrika bruslařskou medaili!`,
+            '🛼',
+            'quest',
+          );
+        } else if (miniGame === 'panorama') {
+          const alreadyDone = nextQuests.q_kozivrch.status === 'completed';
+          nextQuests.q_kozivrch = {
+            ...nextQuests.q_kozivrch,
+            miniGameWon: true,
+            status: alreadyDone ? 'completed' : 'ready',
+            stage: Math.max(nextQuests.q_kozivrch.stage, 2),
+          };
+          nextActive = alreadyDone ? prev.activeQuestId : 'q_kozivrch';
+          pushToast(
+            'Rozhled z Kozího vrchu splněn!',
+            'Promluvte si s turistkou Klárou pro výletní odznak a pohlednici.',
+            '🔭',
+            'quest',
+          );
+        } else if (miniGame === 'oldshop') {
+          const alreadyDone = nextQuests.q_zubrnice.status === 'completed';
+          nextQuests.q_zubrnice = {
+            ...nextQuests.q_zubrnice,
+            miniGameWon: true,
+            status: alreadyDone ? 'completed' : 'ready',
+            stage: Math.max(nextQuests.q_zubrnice.stage, 2),
+          };
+          nextActive = alreadyDone ? prev.activeQuestId : 'q_zubrnice';
+          pushToast(
+            'Kupecký krámek zvládnut!',
+            'Promluvte si s průvodkyní Věrou ve skanzenu pro kornout křížal.',
+            '🛍️',
+            'quest',
+          );
         } else {
+          const alreadyDone = nextQuests[questId].status === 'completed';
           nextQuests[questId] = {
             ...nextQuests[questId],
             miniGameWon: true,
-            status: 'ready',
+            status: alreadyDone ? 'completed' : 'ready',
             stage: Math.max(nextQuests[questId].stage, 2),
           };
           const qDef = QUESTS[questId];
+          const extraNote =
+            miniGame === 'ferry' && payload?.ferryZeroSplash
+              ? ' Bez jediného šplouchnutí — Zlatý plavčík!'
+              : miniGame === 'penalty' && typeof payload?.penaltyScore === 'number'
+                ? ` Skóre: ${payload.penaltyScore} / 5 gólů.`
+                : '';
           pushToast(
             'Minihra splněna!',
-            `Promluvte si s: ${NPCS[qDef.giver].name} pro odměnu!`,
+            alreadyDone
+              ? `Rekord zapsán.${extraNote}`
+              : `Promluvte si s: ${NPCS[qDef.giver].name} pro odměnu!${extraNote}`,
             '⭐',
             'quest',
           );
@@ -711,6 +959,7 @@ export default function App() {
           inventory: nextInv,
           quests: nextQuests,
           radioVariant: nextRadio,
+          records: nextRecords,
           activeQuestId: nextActive,
         };
       });
@@ -771,13 +1020,14 @@ export default function App() {
     );
   }
 
+  const currentMapData = getZoneMap(gameState.currentZone);
   const isPaused = Boolean(dialogue || journalTab || activeMiniGame || gameState.phase === 'ending');
 
   return (
     <div className="game-root">
       <div className="game-canvas-layer">
         <GameCanvas
-          mapData={mapData}
+          mapData={currentMapData}
           gameState={gameState}
           onPlayerMove={handlePlayerMove}
           onInteractNpc={handleInteractNpc}
@@ -785,6 +1035,7 @@ export default function App() {
           onDiscoverLandmark={handleDiscoverLandmark}
           onToggleBike={handleToggleBike}
           onPinQuest={handlePinQuest}
+          onTravelZone={handleTravelZone}
           paused={isPaused}
           teleportTarget={teleportTarget}
           bubbleEvent={bubbleEvent}
@@ -792,11 +1043,14 @@ export default function App() {
       </div>
 
       <Hud
-        mapData={mapData}
+        mapData={currentMapData}
         gameState={gameState}
         muted={muted}
+        musicEnabled={musicEnabled}
         toasts={toasts}
         onToggleMute={handleToggleMute}
+        onToggleMusic={handleToggleMusic}
+        onTravelZone={handleTravelZone}
         onOpenMap={() => setJournalTab('map')}
         onOpenJournal={() => setJournalTab('quests')}
         onToggleBike={handleToggleBike}
@@ -814,11 +1068,12 @@ export default function App() {
 
       {journalTab && (
         <MapAndJournalModal
-          mapData={mapData}
+          mapData={currentMapData}
           gameState={gameState}
           initialTab={journalTab}
           onClose={() => setJournalTab(null)}
           onFastTravel={handleFastTravel}
+          onTravelZone={handleTravelZone}
           onPinQuest={handlePinQuest}
         />
       )}

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { soundEngine } from '../../audio/soundEngine';
 
 interface PenaltyShootoutGameProps {
-  onWin: () => void;
+  onWin: (score?: number) => void;
   onCancel: () => void;
 }
 
@@ -66,7 +66,7 @@ export const PenaltyShootoutGame: React.FC<PenaltyShootoutGameProps> = ({ onWin,
       );
       if (nextGoals >= 3) {
         soundEngine.playQuestDone();
-        window.setTimeout(() => onWin(), 1000);
+        window.setTimeout(() => onWin(nextGoals), 1000);
         return;
       }
     } else {

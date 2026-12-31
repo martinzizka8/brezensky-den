@@ -7,6 +7,7 @@ import {
   QuestRuntimeState,
   QuestStatus,
   Rect,
+  TimeOfDay,
   Vec2,
   WorldMapData,
 } from '../types/game';
@@ -52,18 +53,45 @@ export class RoadWalkMask {
 
     // 2. Stamp generous interaction plazas at every landmark anchor
     for (const anchor of Object.values(mapData.anchors)) {
+      if (!anchor) continue;
       this.stampDisk(anchor.interactPos.x, anchor.interactPos.y, 54, 1);
     }
 
-    // 3. Stamp collectibles, ferry pier clearing, and Jiskra football pitch
-    for (const col of COLLECTIBLES) {
-      this.stampDisk(col.pos.x, col.pos.y, 40, 1);
+    // 2b. Stamp all zone portals so exits are always smoothly reachable
+    if (mapData.portals) {
+      for (const portal of mapData.portals) {
+        this.stampDisk(portal.pos.x, portal.pos.y, 52, 1);
+      }
     }
-    this.stampDisk(mapData.ferryDock.x, mapData.ferryDock.y, 34, 1);
+
+    // 3. Stamp zone collectibles, ferry pier clearing, Jiskra football pitch, and Valtířov oval ring
+    const zoneId = mapData.zoneId ?? 'velke_brezno';
+    for (const col of COLLECTIBLES) {
+      if (col.zoneId !== zoneId) continue;
+      const cp = mapData.collectiblePositions?.[col.id] ?? col.pos;
+      this.stampDisk(cp.x, cp.y, 40, 1);
+    }
+    if (mapData.ferryDock) {
+      this.stampDisk(mapData.ferryDock.x, mapData.ferryDock.y, 34, 1);
+    }
 
     const jp = mapData.jiskraPitch;
     if (jp) {
       this.stampRect(jp.x - 10, jp.y - 10, jp.x + jp.w + 10, jp.y + jp.h + 10, 1);
+    }
+
+    const oval = mapData.piskovnaOval;
+    if (oval && zoneId === 'valtirov') {
+      const steps = 60;
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        this.stampDisk(
+          oval.cx + Math.cos(a) * oval.rx,
+          oval.cy + Math.sin(a) * oval.ry,
+          28,
+          1
+        );
+      }
     }
   }
 
@@ -279,7 +307,7 @@ function buildMainRailPath(mapData: WorldMapData): PolylineSampler {
   }
 
   // Fallback to longest rail passing nearest to Velké Březno station
-  if (stitched.length < 4 && mapData.rails.length > 0) {
+  if (stitched.length < 4 && mapData.rails.length > 0 && mapData.anchors.nadrazi) {
     const st = mapData.anchors.nadrazi.pos;
     let best = mapData.rails[0];
     let bestScore = -Infinity;
@@ -298,7 +326,7 @@ function buildMainRailPath(mapData: WorldMapData): PolylineSampler {
 }
 
 // Pick longest real cycleway segment for ambient cyclists
-function buildCyclePath(mapData: WorldMapData): PolylineSampler {
+function buildCyclePath(mapData: WorldMapData): PolylineSampler | null {
   const cws = mapData.roads.filter((r) => r.kind === 'cycleway' && r.points.length >= 2);
   if (cws.length > 0) {
     let best = cws[0];
@@ -310,13 +338,31 @@ function buildCyclePath(mapData: WorldMapData): PolylineSampler {
         best = r;
       }
     }
-    return buildSampler(best.points);
+    return bestLen > 120 ? buildSampler(best.points) : null;
   }
-  const sd = mapData.ferryDock;
-  return buildSampler([
-    { x: Math.max(80, sd.x - 360), y: getLabeShoreY(mapData, Math.max(80, sd.x - 360)) + 42 },
-    { x: Math.min(mapData.width - 80, sd.x + 360), y: getLabeShoreY(mapData, Math.min(mapData.width - 80, sd.x + 360)) + 42 },
-  ]);
+  if ((!mapData.zoneId || mapData.zoneId === 'velke_brezno') && mapData.ferryDock) {
+    const sd = mapData.ferryDock;
+    return buildSampler([
+      { x: Math.max(80, sd.x - 360), y: getLabeShoreY(mapData, Math.max(80, sd.x - 360)) + 42 },
+      {
+        x: Math.min(mapData.width - 80, sd.x + 360),
+        y: getLabeShoreY(mapData, Math.min(mapData.width - 80, sd.x + 360)) + 42,
+      },
+    ]);
+  }
+  return null;
+}
+
+// Pick real road polylines of given kinds sorted longest-first for ambient pedestrians/cars
+function pickRoadPaths(mapData: WorldMapData, kinds: string[], minLen: number): PolylineSampler[] {
+  const out: PolylineSampler[] = [];
+  for (const r of mapData.roads) {
+    if (!kinds.includes(r.kind) || r.points.length < 2) continue;
+    const s = buildSampler(r.points);
+    if (s.totalLen >= minLen) out.push(s);
+  }
+  out.sort((a, b) => b.totalLen - a.totalLen);
+  return out;
 }
 
 function roundRect(
@@ -341,24 +387,43 @@ function roundRect(
   ctx.closePath();
 }
 
-// Map every NPC neatly to their home landmark interact position
-export function getNpcPositions(mapData: WorldMapData): Record<NpcId, Vec2> {
+// Map every NPC present in the current zone neatly to their home landmark interact position
+export function getNpcPositions(mapData: WorldMapData): Partial<Record<NpcId, Vec2>> {
   const a = mapData.anchors;
-  return {
-    babicka: { x: a.babicka.interactPos.x, y: a.babicka.interactPos.y + 4 },
-    zdena: { x: a.coop.interactPos.x + 12, y: a.coop.interactPos.y + 2 },
-    hana: { x: a.zamek.interactPos.x + 4, y: a.zamek.interactPos.y + 2 },
-    franta: { x: a.nadrazi.interactPos.x, y: a.nadrazi.interactPos.y - 12 },
-    pepa: { x: a.privoz.interactPos.x, y: a.privoz.interactPos.y - 18 },
-    jaroslav: { x: a.pivovar.interactPos.x, y: a.pivovar.interactPos.y },
-    mirek: { x: a.jiskra.interactPos.x, y: a.jiskra.interactPos.y - 2 },
-    tomas: { x: a.ropik.interactPos.x + 4, y: a.ropik.interactPos.y + 4 },
-    tajemnice: { x: a.urad.interactPos.x, y: a.urad.interactPos.y + 2 },
-    karel: { x: a.skola1.interactPos.x, y: a.skola1.interactPos.y + 2 },
-    jarka: { x: a.jidelna.interactPos.x, y: a.jidelna.interactPos.y + 2 },
-    jana: { x: a.skola2.interactPos.x, y: a.skola2.interactPos.y + 2 },
-    lucka: { x: a.skolka.interactPos.x, y: a.skolka.interactPos.y + 2 },
-  };
+  const out: Partial<Record<NpcId, Vec2>> = {};
+  if (a.babicka) out.babicka = { x: a.babicka.interactPos.x, y: a.babicka.interactPos.y + 4 };
+  if (a.coop) out.zdena = { x: a.coop.interactPos.x + 12, y: a.coop.interactPos.y + 2 };
+  if (a.zamek) out.hana = { x: a.zamek.interactPos.x + 4, y: a.zamek.interactPos.y + 2 };
+  if (a.nadrazi) out.franta = { x: a.nadrazi.interactPos.x, y: a.nadrazi.interactPos.y - 12 };
+  if (a.privoz) out.pepa = { x: a.privoz.interactPos.x, y: a.privoz.interactPos.y - 18 };
+  if (a.pivovar) out.jaroslav = { x: a.pivovar.interactPos.x, y: a.pivovar.interactPos.y };
+  if (a.jiskra) out.mirek = { x: a.jiskra.interactPos.x, y: a.jiskra.interactPos.y - 2 };
+  if (a.ropik) out.tomas = { x: a.ropik.interactPos.x + 4, y: a.ropik.interactPos.y + 4 };
+  if (a.urad) out.tajemnice = { x: a.urad.interactPos.x, y: a.urad.interactPos.y + 2 };
+  if (a.skola1) out.karel = { x: a.skola1.interactPos.x, y: a.skola1.interactPos.y + 2 };
+  if (a.jidelna) out.jarka = { x: a.jidelna.interactPos.x, y: a.jidelna.interactPos.y + 2 };
+  if (a.skola2) out.jana = { x: a.skola2.interactPos.x, y: a.skola2.interactPos.y + 2 };
+  if (a.skolka) out.lucka = { x: a.skolka.interactPos.x, y: a.skolka.interactPos.y + 2 };
+  // New zone NPCs
+  if (a.valtirov_piskovna) {
+    out.patrik = { x: a.valtirov_piskovna.interactPos.x, y: a.valtirov_piskovna.interactPos.y + 2 };
+  }
+  if (a.valtirov_kopecek) {
+    out.bozena = { x: a.valtirov_kopecek.interactPos.x, y: a.valtirov_kopecek.interactPos.y + 2 };
+  }
+  if (a.valtirov_hrobka) {
+    out.ondrej = { x: a.valtirov_hrobka.interactPos.x, y: a.valtirov_hrobka.interactPos.y + 2 };
+  }
+  if (a.povrly_nestedice) {
+    out.dalibor = { x: a.povrly_nestedice.interactPos.x, y: a.povrly_nestedice.interactPos.y + 2 };
+  }
+  if (a.povrly_kozivrch) {
+    out.klara = { x: a.povrly_kozivrch.interactPos.x, y: a.povrly_kozivrch.interactPos.y + 2 };
+  }
+  if (a.zubrnice_skanzen) {
+    out.vera = { x: a.zubrnice_skanzen.interactPos.x, y: a.zubrnice_skanzen.interactPos.y + 2 };
+  }
+  return out;
 }
 
 // Circle vs AABB collision check & pushout
@@ -399,13 +464,17 @@ function clampAndResolveColliders(pos: Vec2, radius: number, mapData: WorldMapDa
   out.x = Math.max(pad, Math.min(mapData.width - pad, out.x));
   out.y = Math.max(pad, Math.min(mapData.height - pad, out.y));
 
-  // Enforce real diagonal Labe shoreline, allowing stepping onto the wooden Přívoz pier!
-  const d = mapData.ferryDock;
-  const onPierX = Math.abs(out.x - d.x) < 26;
-  const shoreY = getLabeShoreY(mapData, out.x);
-  const minY = onPierX ? d.y - 54 : shoreY + 14;
-  if (out.y < minY) {
-    out.y = minY;
+  // Enforce real diagonal Labe shoreline ONLY in Velké Březno (north bank boundary),
+  // allowing stepping onto the wooden Přívoz pier!
+  const isVelkeBrezno = !mapData.zoneId || mapData.zoneId === 'velke_brezno';
+  if (isVelkeBrezno && mapData.ferryDock && mapData.labeRiverPolygon) {
+    const d = mapData.ferryDock;
+    const onPierX = Math.abs(out.x - d.x) < 26;
+    const shoreY = getLabeShoreY(mapData, out.x);
+    const minY = onPierX ? d.y - 54 : shoreY + 14;
+    if (out.y < minY) {
+      out.y = minY;
+    }
   }
   return out;
 }
@@ -565,11 +634,35 @@ interface SteamPuff {
   life: number;
 }
 
+interface AmbientPedestrian {
+  path: PolylineSampler;
+  dist: number;
+  dir: 1 | -1;
+  speed: number;
+  shirt: string;
+  hair: string;
+  hasDog: boolean;
+  phase: number;
+}
+
+interface VillageCar {
+  path: PolylineSampler;
+  dist: number;
+  dir: 1 | -1;
+  maxSpeed: number;
+  curSpeed: number;
+  bodyColor: string;
+  roofColor: string;
+}
+
 export class WorldSim {
   public readonly walkMask: RoadWalkMask;
-  private railPath: PolylineSampler;
-  private cyclePath: PolylineSampler;
+  private railPath: PolylineSampler | null = null;
+  private cyclePath: PolylineSampler | null = null;
   private stationDist = 0;
+  private hasTrain = false;
+  private hasRiverTraffic = false;
+  private hasPeacock = false;
 
   // M131 "Hurvínek" railcar
   private trainDist = 120;
@@ -590,9 +683,13 @@ export class WorldSim {
     { dist: 480, dir: 1, speed: 70, jersey: '#4e9649', helmet: '#e8e4d8' },
   ];
 
+  // Living village: 4 strolling pedestrians (at least 1 with a dog on a leash!) & 2-3 slow retro Czech cars
+  private pedestrians: AmbientPedestrian[] = [];
+  private cars: VillageCar[] = [];
+
   // Peacock Ferdinand in Zámecký park
-  private peacockPos: Vec2;
-  private peacockTarget: Vec2;
+  private peacockPos: Vec2 = { x: 0, y: 0 };
+  private peacockTarget: Vec2 = { x: 0, y: 0 };
   private peacockWait = 0;
   private peacockFan = 0.25;
   private peacockDir = 1;
@@ -605,36 +702,106 @@ export class WorldSim {
 
   constructor(private mapData: WorldMapData) {
     this.walkMask = new RoadWalkMask(mapData);
-    this.railPath = buildMainRailPath(mapData);
-    this.cyclePath = buildCyclePath(mapData);
-    // Distribute cyclists evenly along the real cycleway length
-    this.cyclists.forEach((c, idx) => {
-      c.dist = Math.max(
-        20,
-        Math.min(
-          Math.max(24, this.cyclePath.totalLen - 20),
-          (this.cyclePath.totalLen * (idx + 0.5)) / this.cyclists.length
-        )
-      );
-    });
 
-    // Find closest rail distance to Velké Březno station for gentle pause
-    const st = mapData.anchors.nadrazi.pos;
-    let bestD = Infinity;
-    for (let d = 0; d < this.railPath.totalLen; d += 18) {
-      const p = samplePolyline(this.railPath, d);
-      const dist = Math.hypot(p.x - st.x, p.y - (st.y + 34));
-      if (dist < bestD) {
-        bestD = dist;
-        this.stationDist = d;
+    // Guard Velké-Březno-only train actor
+    if (mapData.rails.length > 0 && mapData.anchors.nadrazi) {
+      const rp = buildMainRailPath(mapData);
+      if (rp.totalLen > 120) {
+        this.railPath = rp;
+        this.hasTrain = true;
+        const st = mapData.anchors.nadrazi.pos;
+        let bestD = Infinity;
+        for (let d = 0; d < rp.totalLen; d += 18) {
+          const p = samplePolyline(rp, d);
+          const dist = Math.hypot(p.x - st.x, p.y - (st.y + 34));
+          if (dist < bestD) {
+            bestD = dist;
+            this.stationDist = d;
+          }
+        }
+        this.trainDist = Math.max(40, this.stationDist - 420);
       }
     }
-    this.trainDist = Math.max(80, this.stationDist - 420);
 
-    // Init peacock Ferdinand inside peacockZone
+    // Guard river traffic (only when full Labe geometry + both docks exist)
+    this.hasRiverTraffic = Boolean(
+      mapData.labeRiverPolygon &&
+        mapData.labeRiverPolygon.length >= 3 &&
+        mapData.ferryNorthDock &&
+        mapData.ferryDock
+    );
+
+    // Guard cyclists (only when a real cycleway exists)
+    this.cyclePath = buildCyclePath(mapData);
+    if (this.cyclePath) {
+      const len = this.cyclePath.totalLen;
+      this.cyclists.forEach((c, idx) => {
+        c.dist = Math.max(
+          20,
+          Math.min(Math.max(24, len - 20), (len * (idx + 0.5)) / this.cyclists.length)
+        );
+      });
+    } else {
+      this.cyclists = [];
+    }
+
+    // Guard peacock Ferdinand inside peacockZone
     const pz = mapData.peacockZone;
-    this.peacockPos = { x: pz.x + pz.w * 0.45, y: pz.y + pz.h * 0.45 };
-    this.peacockTarget = { x: pz.x + pz.w * 0.65, y: pz.y + pz.h * 0.55 };
+    if (pz) {
+      this.hasPeacock = true;
+      this.peacockPos = { x: pz.x + pz.w * 0.45, y: pz.y + pz.h * 0.45 };
+      this.peacockTarget = { x: pz.x + pz.w * 0.65, y: pz.y + pz.h * 0.55 };
+    }
+
+    // Init 4 ambient strolling pedestrians on local/footway paths (1st walks a tiny dog on a leash!)
+    const pedPaths = pickRoadPaths(mapData, ['local', 'footway'], 110);
+    const pedPalette = [
+      { shirt: '#3b82f6', hair: '#5b3a29', hasDog: true },
+      { shirt: '#e11d48', hair: '#92400e', hasDog: false },
+      { shirt: '#16a34a', hair: '#475569', hasDog: false },
+      { shirt: '#d97706', hair: '#3f2818', hasDog: false },
+    ];
+    if (pedPaths.length > 0) {
+      for (let i = 0; i < 4; i++) {
+        const path = pedPaths[i % pedPaths.length];
+        const pal = pedPalette[i];
+        this.pedestrians.push({
+          path,
+          dist: Math.min(path.totalLen - 12, Math.max(12, path.totalLen * (0.2 + i * 0.18))),
+          dir: i % 2 === 0 ? 1 : -1,
+          speed: pal.hasDog ? 26 : 30 + (i % 3) * 4,
+          shirt: pal.shirt,
+          hair: pal.hair,
+          hasDog: pal.hasDog,
+          phase: i * 1.7,
+        });
+      }
+    }
+
+    // Init 2-3 slow retro Czech village cars on main roads
+    const mainPaths = pickRoadPaths(mapData, ['main'], 240);
+    const carPalette = [
+      { body: '#4fa394', roof: '#e6f2ef' }, // mint Škoda
+      { body: '#c84b3e', roof: '#f7ebe8' }, // red Škoda
+      { body: '#d9a441', roof: '#faf3e0' }, // ochre Škoda
+      { body: '#5a94c4', roof: '#edf5fb' }, // sky-blue Škoda
+    ];
+    if (mainPaths.length > 0) {
+      const carCount = Math.min(3, Math.max(2, mainPaths.length));
+      for (let i = 0; i < carCount; i++) {
+        const path = mainPaths[i % mainPaths.length];
+        const col = carPalette[(i + (mapData.zoneId === 'valtirov' ? 1 : mapData.zoneId === 'zubrnice' ? 2 : 0)) % carPalette.length];
+        this.cars.push({
+          path,
+          dist: Math.min(path.totalLen - 30, Math.max(30, path.totalLen * (0.18 + i * 0.31))),
+          dir: i % 2 === 0 ? 1 : -1,
+          maxSpeed: 64 + (i % 2) * 14,
+          curSpeed: 64,
+          bodyColor: col.body,
+          roofColor: col.roof,
+        });
+      }
+    }
 
     // Init sunlit drifting summer pollen/dandelion specks
     for (let i = 0; i < 42; i++) {
@@ -654,7 +821,7 @@ export class WorldSim {
     this.ripples.push({ x, y, radius: 4, maxRadius: 155, alpha: 0.7 });
 
     // Startle Ferdinand the peacock into showing off his gorgeous tail!
-    if (Math.hypot(this.peacockPos.x - x, this.peacockPos.y - y) < 260) {
+    if (this.hasPeacock && Math.hypot(this.peacockPos.x - x, this.peacockPos.y - y) < 260) {
       this.peacockFan = 1;
     }
   }
@@ -666,89 +833,129 @@ export class WorldSim {
   public update(dt: number, playerPos: Vec2) {
     this.time += dt;
 
-    // 1. Update M131 "Hurvínek" railcar
-    if (this.trainPause > 0) {
-      this.trainPause -= dt;
-      this.trainSpeed *= Math.max(0, 1 - dt * 5);
-    } else {
-      const distToStation = Math.abs(this.trainDist - this.stationDist);
-      const targetSpeed = distToStation < 160 ? 38 + (distToStation / 160) * 65 : 108;
-      this.trainSpeed += (targetSpeed - this.trainSpeed) * Math.min(1, dt * 3);
+    // 1. Update M131 "Hurvínek" railcar (guarded)
+    if (this.hasTrain && this.railPath) {
+      if (this.trainPause > 0) {
+        this.trainPause -= dt;
+        this.trainSpeed *= Math.max(0, 1 - dt * 5);
+      } else {
+        const distToStation = Math.abs(this.trainDist - this.stationDist);
+        const targetSpeed = distToStation < 160 ? 38 + (distToStation / 160) * 65 : 108;
+        this.trainSpeed += (targetSpeed - this.trainSpeed) * Math.min(1, dt * 3);
 
-      const prevDist = this.trainDist;
-      this.trainDist += this.trainDir * this.trainSpeed * dt;
+        const prevDist = this.trainDist;
+        this.trainDist += this.trainDir * this.trainSpeed * dt;
 
-      // Trigger cozy pause when crossing station center
-      if (
-        (prevDist < this.stationDist && this.trainDist >= this.stationDist) ||
-        (prevDist > this.stationDist && this.trainDist <= this.stationDist)
-      ) {
-        this.trainPause = 3.6;
-        this.trainSpeed = 0;
+        // Trigger cozy pause when crossing station center
+        if (
+          (prevDist < this.stationDist && this.trainDist >= this.stationDist) ||
+          (prevDist > this.stationDist && this.trainDist <= this.stationDist)
+        ) {
+          this.trainPause = 3.6;
+          this.trainSpeed = 0;
+        }
+
+        if (this.trainDist >= this.railPath.totalLen - 40) {
+          this.trainDir = -1;
+        } else if (this.trainDist <= 40) {
+          this.trainDir = 1;
+        }
       }
 
-      if (this.trainDist >= this.railPath.totalLen - 40) {
-        this.trainDir = -1;
-      } else if (this.trainDist <= 40) {
-        this.trainDir = 1;
+      // Little diesel/exhaust puffs from Hurvínek roof pipe
+      this.puffTimer -= dt;
+      if (this.puffTimer <= 0) {
+        const tp = samplePolyline(this.railPath, this.trainDist);
+        this.trainPuffs.push({ x: tp.x, y: tp.y - 12, age: 0, life: 1.5 });
+        this.puffTimer = this.trainPause > 0 ? 0.55 : 0.24;
+      }
+      for (let i = this.trainPuffs.length - 1; i >= 0; i--) {
+        const p = this.trainPuffs[i];
+        p.age += dt;
+        p.x += dt * 8;
+        p.y -= dt * 20;
+        if (p.age >= p.life) this.trainPuffs.splice(i, 1);
       }
     }
 
-    // Little diesel/exhaust puffs from Hurvínek roof pipe
-    this.puffTimer -= dt;
-    if (this.puffTimer <= 0) {
-      const tp = samplePolyline(this.railPath, this.trainDist);
-      this.trainPuffs.push({ x: tp.x, y: tp.y - 12, age: 0, life: 1.5 });
-      this.puffTimer = this.trainPause > 0 ? 0.55 : 0.24;
+    // 2. Ferry & sightseeing river steamer (guarded)
+    if (this.hasRiverTraffic) {
+      this.ferryPhase += dt * 0.28;
+      this.steamerX += dt * 32;
+      if (this.steamerX > this.mapData.width + 120) this.steamerX = 180;
     }
-    for (let i = this.trainPuffs.length - 1; i >= 0; i--) {
-      const p = this.trainPuffs[i];
-      p.age += dt;
-      p.x += dt * 8;
-      p.y -= dt * 20;
-      if (p.age >= p.life) this.trainPuffs.splice(i, 1);
-    }
-
-    // 2. Ferry & sightseeing river steamer
-    this.ferryPhase += dt * 0.28;
-    this.steamerX += dt * 32;
-    if (this.steamerX > this.mapData.width + 120) this.steamerX = 180;
 
     // 3. Recreational cyclists along Labská stezka
-    for (const c of this.cyclists) {
-      c.dist += c.dir * c.speed * dt;
-      if (c.dist >= this.cyclePath.totalLen - 20) {
-        c.dist = this.cyclePath.totalLen - 20;
-        c.dir = -1;
-      } else if (c.dist <= 20) {
-        c.dist = 20;
-        c.dir = 1;
+    if (this.cyclePath) {
+      for (const c of this.cyclists) {
+        c.dist += c.dir * c.speed * dt;
+        if (c.dist >= this.cyclePath.totalLen - 20) {
+          c.dist = this.cyclePath.totalLen - 20;
+          c.dir = -1;
+        } else if (c.dist <= 20) {
+          c.dist = 20;
+          c.dir = 1;
+        }
       }
     }
 
-    // 4. Peacock Ferdinand strutting in Zámecký park
-    const pz = this.mapData.peacockZone;
-    const playerNearPeacock = Math.hypot(playerPos.x - this.peacockPos.x, playerPos.y - this.peacockPos.y) < 120;
-    const targetFan = playerNearPeacock ? 0.96 : 0.28 + 0.14 * Math.sin(this.time * 1.4);
-    this.peacockFan += (targetFan - this.peacockFan) * Math.min(1, dt * 3.2);
+    // 3b. Ambient strolling pedestrians along real local/footway roads
+    for (const ped of this.pedestrians) {
+      ped.dist += ped.dir * ped.speed * dt;
+      if (ped.dist >= ped.path.totalLen - 10) {
+        ped.dist = ped.path.totalLen - 10;
+        ped.dir = -1;
+      } else if (ped.dist <= 10) {
+        ped.dist = 10;
+        ped.dir = 1;
+      }
+    }
 
-    if (this.peacockWait > 0) {
-      this.peacockWait -= dt;
-    } else {
-      const dx = this.peacockTarget.x - this.peacockPos.x;
-      const dy = this.peacockTarget.y - this.peacockPos.y;
-      const d = Math.hypot(dx, dy);
-      if (d < 8) {
-        this.peacockWait = 1.6 + Math.random() * 2.2;
-        this.peacockTarget = {
-          x: pz.x + 36 + Math.random() * Math.max(40, pz.w - 72),
-          y: pz.y + 30 + Math.random() * Math.max(40, pz.h - 60),
-        };
+    // 3c. Slow retro village cars on main roads — smoothly yield when player is within 95 px!
+    for (const car of this.cars) {
+      const cp = samplePolyline(car.path, car.dist);
+      const distToPlayer = Math.hypot(playerPos.x - cp.x, playerPos.y - cp.y);
+      const targetSpd = distToPlayer < 95 ? 0 : car.maxSpeed;
+      const accel = distToPlayer < 95 ? 6.5 : 2.8;
+      car.curSpeed += (targetSpd - car.curSpeed) * Math.min(1, dt * accel);
+      if (car.curSpeed < 1.2 && targetSpd === 0) car.curSpeed = 0;
+
+      car.dist += car.dir * car.curSpeed * dt;
+      if (car.dist >= car.path.totalLen - 24) {
+        car.dist = car.path.totalLen - 24;
+        car.dir = -1;
+      } else if (car.dist <= 24) {
+        car.dist = 24;
+        car.dir = 1;
+      }
+    }
+
+    // 4. Peacock Ferdinand strutting in Zámecký park (guarded)
+    const pz = this.mapData.peacockZone;
+    if (this.hasPeacock && pz) {
+      const playerNearPeacock =
+        Math.hypot(playerPos.x - this.peacockPos.x, playerPos.y - this.peacockPos.y) < 120;
+      const targetFan = playerNearPeacock ? 0.96 : 0.28 + 0.14 * Math.sin(this.time * 1.4);
+      this.peacockFan += (targetFan - this.peacockFan) * Math.min(1, dt * 3.2);
+
+      if (this.peacockWait > 0) {
+        this.peacockWait -= dt;
       } else {
-        const sp = 24;
-        this.peacockPos.x += (dx / d) * sp * dt;
-        this.peacockPos.y += (dy / d) * sp * dt;
-        this.peacockDir = dx >= 0 ? 1 : -1;
+        const dx = this.peacockTarget.x - this.peacockPos.x;
+        const dy = this.peacockTarget.y - this.peacockPos.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 8) {
+          this.peacockWait = 1.6 + Math.random() * 2.2;
+          this.peacockTarget = {
+            x: pz.x + 36 + Math.random() * Math.max(40, pz.w - 72),
+            y: pz.y + 30 + Math.random() * Math.max(40, pz.h - 60),
+          };
+        } else {
+          const sp = 24;
+          this.peacockPos.x += (dx / d) * sp * dt;
+          this.peacockPos.y += (dy / d) * sp * dt;
+          this.peacockDir = dx >= 0 ? 1 : -1;
+        }
       }
     }
 
@@ -780,8 +987,11 @@ export class WorldSim {
     return this.walkMask.isWalkableRoad(x, y);
   }
 
-  // River vessels (drawn right after the animated Labe water)
+  // River vessels (drawn right after the animated Labe water, guarded per zone)
   public drawRiverTraffic(ctx: CanvasRenderingContext2D) {
+    if (!this.hasRiverTraffic || !this.mapData.ferryDock || !this.mapData.ferryNorthDock) {
+      return;
+    }
     // 1. White sightseeing steamer cruising diagonally along the real Labe centerline
     const sx = this.steamerX;
     const northY = getLabeNorthY(this.mapData, sx);
@@ -797,10 +1007,7 @@ export class WorldSim {
 
     // 2. Wooden Přívoz ferry shuttling between real ferryDock (south) & ferryNorthDock (north)
     const southDock = this.mapData.ferryDock;
-    const northDock = this.mapData.ferryNorthDock ?? {
-      x: southDock.x,
-      y: southDock.y - 180,
-    };
+    const northDock = this.mapData.ferryNorthDock;
     const startX = southDock.x;
     const startY = southDock.y - 78;
     const endX = northDock.x;
@@ -910,31 +1117,205 @@ export class WorldSim {
     ctx.restore();
   }
 
-  // Ambient cyclists + M131 "Hurvínek" + Peacock Ferdinand
-  public drawVehiclesAndWildlife(ctx: CanvasRenderingContext2D) {
-    // 1. Recreational cyclists on Labská stezka
-    for (const c of this.cyclists) {
-      const p = samplePolyline(this.cyclePath, c.dist);
-      const angle = c.dir === 1 ? p.angle : p.angle + Math.PI;
-      this.drawAmbientCyclist(ctx, p.x, p.y, angle, c.jersey, c.helmet);
+  // Ambient cyclists + pedestrians + slow Czech cars + M131 "Hurvínek" + Peacock Ferdinand
+  public drawVehiclesAndWildlife(ctx: CanvasRenderingContext2D, timeOfDay?: TimeOfDay) {
+    const headlightsOn = timeOfDay === 'odpoledne' || timeOfDay === 'zlata';
+
+    // 1. Slow retro Czech village cars on main roads
+    for (const car of this.cars) {
+      const p = samplePolyline(car.path, car.dist);
+      const angle = car.dir === 1 ? p.angle : p.angle + Math.PI;
+      this.drawVillageCar(ctx, p.x, p.y, angle, car.bodyColor, car.roofColor, headlightsOn);
     }
 
-    // 2. Historic red-and-cream M131 "Hurvínek" railcar
-    const tp = samplePolyline(this.railPath, this.trainDist);
-    const tAngle = this.trainDir === 1 ? tp.angle : tp.angle + Math.PI;
-    this.drawHurvinek(ctx, tp.x, tp.y, tAngle);
+    // 2. Strolling ambient pedestrians on local/footway roads (one walks a tiny dog!)
+    for (const ped of this.pedestrians) {
+      const p = samplePolyline(ped.path, ped.dist);
+      const angle = ped.dir === 1 ? p.angle : p.angle + Math.PI;
+      this.drawAmbientPedestrian(ctx, p.x, p.y, angle, ped);
+    }
 
-    // Exhaust puffs
-    for (const pf of this.trainPuffs) {
-      const alpha = (1 - pf.age / pf.life) * 0.48;
-      ctx.fillStyle = `rgba(248, 244, 232, ${alpha})`;
+    // 3. Recreational cyclists on Labská stezka (guarded)
+    if (this.cyclePath) {
+      for (const c of this.cyclists) {
+        const p = samplePolyline(this.cyclePath, c.dist);
+        const angle = c.dir === 1 ? p.angle : p.angle + Math.PI;
+        this.drawAmbientCyclist(ctx, p.x, p.y, angle, c.jersey, c.helmet);
+      }
+    }
+
+    // 4. Historic red-and-cream M131 "Hurvínek" railcar (guarded)
+    if (this.hasTrain && this.railPath) {
+      const tp = samplePolyline(this.railPath, this.trainDist);
+      const tAngle = this.trainDir === 1 ? tp.angle : tp.angle + Math.PI;
+      this.drawHurvinek(ctx, tp.x, tp.y, tAngle);
+
+      // Exhaust puffs
+      for (const pf of this.trainPuffs) {
+        const alpha = (1 - pf.age / pf.life) * 0.48;
+        ctx.fillStyle = `rgba(248, 244, 232, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(pf.x, pf.y, 4 + pf.age * 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 5. Peacock Ferdinand in Zámecký park (guarded)
+    if (this.hasPeacock) {
+      this.drawPeacock(ctx, this.peacockPos.x, this.peacockPos.y);
+    }
+  }
+
+  private drawVillageCar(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    angle: number,
+    bodyColor: string,
+    roofColor: string,
+    headlightsOn: boolean
+  ) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    // Offset slightly to right lane so oncoming cars pass naturally
+    ctx.translate(0, 5.5);
+
+    // Warm headlight cones in afternoon / golden hour
+    if (headlightsOn) {
+      const beam = ctx.createLinearGradient(16, 0, 62, 0);
+      beam.addColorStop(0, 'rgba(255, 240, 175, 0.45)');
+      beam.addColorStop(1, 'rgba(255, 240, 175, 0)');
+      ctx.fillStyle = beam;
       ctx.beginPath();
-      ctx.arc(pf.x, pf.y, 4 + pf.age * 7, 0, Math.PI * 2);
+      ctx.moveTo(15, -6);
+      ctx.lineTo(62, -16);
+      ctx.lineTo(62, 16);
+      ctx.lineTo(15, 6);
+      ctx.closePath();
       ctx.fill();
     }
 
-    // 3. Peacock Ferdinand in Zámecký park
-    this.drawPeacock(ctx, this.peacockPos.x, this.peacockPos.y);
+    // Shadow
+    ctx.fillStyle = 'rgba(32, 34, 26, 0.28)';
+    roundRect(ctx, -16, -7, 34, 17, 5);
+    ctx.fill();
+
+    // Retro Škoda-like body silhouette
+    ctx.fillStyle = bodyColor;
+    roundRect(ctx, -17, -8.5, 34, 17, 5.5);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(30, 32, 28, 0.48)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    // Windshield & rear glass
+    ctx.fillStyle = '#384c5c';
+    roundRect(ctx, -9, -6.5, 19, 13, 3.5);
+    ctx.fill();
+
+    // Pale retro roof panel
+    ctx.fillStyle = roofColor;
+    roundRect(ctx, -7, -5.8, 12.5, 11.6, 3);
+    ctx.fill();
+
+    // Round vintage headlights & tiny tail lights
+    ctx.fillStyle = headlightsOn ? '#fff9c4' : '#f3f0e0';
+    ctx.beginPath();
+    ctx.arc(15.5, -5.2, 2, 0, Math.PI * 2);
+    ctx.arc(15.5, 5.2, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d33b3b';
+    ctx.fillRect(-17, -6.5, 2, 3.2);
+    ctx.fillRect(-17, 3.3, 2, 3.2);
+    ctx.restore();
+  }
+
+  private drawAmbientPedestrian(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    angle: number,
+    ped: AmbientPedestrian
+  ) {
+    const stride = Math.sin(this.time * 5.2 + ped.phase);
+    const bob = Math.abs(stride) * 1.4;
+    ctx.save();
+    // Slight sidewalk offset
+    const nx = -Math.sin(angle) * 6;
+    const ny = Math.cos(angle) * 6;
+    const px = x + nx;
+    const py = y + ny;
+
+    // Optional tiny animated dog on a leash!
+    if (ped.hasDog) {
+      const fx = Math.cos(angle);
+      const fy = Math.sin(angle);
+      const wag = Math.sin(this.time * 12 + ped.phase) * 2;
+      const dx = px + fx * 15 - fy * 3;
+      const dy = py + fy * 15 + fx * 3;
+
+      // Leash line
+      ctx.strokeStyle = '#7c4a1e';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(px + fx * 3, py - 8 - bob);
+      ctx.quadraticCurveTo((px + dx) * 0.5, (py + dy) * 0.5 - 3, dx, dy - 3);
+      ctx.stroke();
+
+      // Tiny dog shadow + body + wagging tail
+      ctx.fillStyle = 'rgba(34, 40, 26, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(dx + 1, dy + 3, 5.5, 2.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(dx, dy - Math.abs(stride) * 1.2);
+      ctx.rotate(angle);
+      ctx.strokeStyle = '#a06834';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.lineTo(-7, wag * 0.7);
+      ctx.stroke();
+      ctx.fillStyle = '#c98a4a';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 4.8, 2.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(4.2, -1, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#5a3518';
+      ctx.beginPath();
+      ctx.arc(6.2, -0.8, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Pedestrian shadow & mini top-down/2.5D villager silhouette
+    ctx.translate(px, py);
+    ctx.fillStyle = 'rgba(36, 42, 26, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(1.5, 4, 8, 4.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3f4754';
+    ctx.fillRect(-4, -3 + stride * 2, 3.2, 7);
+    ctx.fillRect(1, -3 - stride * 2, 3.2, 7);
+    ctx.fillStyle = ped.shirt;
+    roundRect(ctx, -6, -15 - bob, 12, 12, 4);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(36, 28, 18, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#f3cba6';
+    ctx.beginPath();
+    ctx.arc(0, -20 - bob, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = ped.hair;
+    ctx.beginPath();
+    ctx.arc(0, -22 - bob, 5.2, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   private drawAmbientCyclist(
@@ -1152,7 +1533,7 @@ export class WorldSim {
     ctx.restore();
   }
 
-  public drawBubbles(ctx: CanvasRenderingContext2D, npcPositions: Record<NpcId, Vec2>) {
+  public drawBubbles(ctx: CanvasRenderingContext2D, npcPositions: Partial<Record<NpcId, Vec2>>) {
     for (const [npcId, b] of this.bubbles) {
       const pos = npcPositions[npcId];
       if (!pos) continue;
@@ -1258,12 +1639,14 @@ export function drawCollectible(
   ctx: CanvasRenderingContext2D,
   c: CollectibleDef,
   time: number,
-  isHighlighted: boolean
+  isHighlighted: boolean,
+  overridePos?: Vec2
 ) {
   ctx.save();
-  const bob = Math.sin(time * 3.4 + c.pos.x) * 4;
-  const x = c.pos.x;
-  const y = c.pos.y;
+  const pos = overridePos ?? c.pos;
+  const bob = Math.sin(time * 3.4 + pos.x) * 4;
+  const x = pos.x;
+  const y = pos.y;
 
   // Ground golden halo
   const haloR = 19 + Math.sin(time * 4) * 3;
@@ -1516,6 +1899,27 @@ export function drawNpc(
     ctx.arc(0, -13 + bob, 1.2, 0, Math.PI * 2);
     ctx.arc(0, -8.5 + bob, 1.2, 0, Math.PI * 2);
     ctx.fill();
+  } else if (npc.id === 'patrik') {
+    // In-line skating sporty white stripe & bright stopwatch lanyard
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-8, -14 + bob, 16, 2.5);
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(0, -12 + bob, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (npc.id === 'bozena' || npc.id === 'vera') {
+    // Cozy folk/innkeeper apron
+    ctx.fillStyle = npc.id === 'vera' ? '#fef3c7' : '#f8f4e8';
+    roundRect(ctx, -6.5, -13 + bob, 13, 9, 2);
+    ctx.fill();
+  } else if (npc.id === 'ondrej' || npc.id === 'klara') {
+    // Outdoor scarf / tourist strap
+    ctx.fillStyle = npc.id === 'klara' ? '#fde047' : '#e5e7eb';
+    ctx.fillRect(-7, -20 + bob, 14, 3);
+  } else if (npc.id === 'dalibor') {
+    // Railway halt uniform stripe
+    ctx.fillStyle = '#f8f6f0';
+    ctx.fillRect(-2, -20 + bob, 4, 15);
   }
 
   // Head

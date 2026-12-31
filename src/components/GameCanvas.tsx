@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CollectibleDef,
   CollectibleId,
   GameState,
   LandmarkId,
@@ -7,6 +8,8 @@ import {
   QuestId,
   Vec2,
   WorldMapData,
+  ZoneId,
+  ZonePortal,
 } from '../types/game';
 import { COLLECTIBLES, HEROES, LANDMARKS, NPCS, QUESTS } from '../data/worldContent';
 import { soundEngine } from '../audio/soundEngine';
@@ -33,16 +36,18 @@ export interface GameCanvasProps {
   onDiscoverLandmark: (landmarkId: LandmarkId) => void;
   onToggleBike: () => void;
   onPinQuest?: (questId: QuestId) => void;
+  onTravelZone?: (targetZone: ZoneId, transport: 'bike' | 'ferry' | 'train') => void;
   paused: boolean;
   teleportTarget?: { pos: Vec2; nonce: number } | null;
   bubbleEvent?: { npcId: NpcId; text: string; nonce: number } | null;
 }
 
 interface PromptState {
-  kind: 'npc' | 'collectible';
-  id: NpcId | CollectibleId;
+  kind: 'npc' | 'collectible' | 'portal';
+  id: NpcId | CollectibleId | string;
   label: string;
   icon: string;
+  portal?: ZonePortal;
 }
 
 interface CompassState {
@@ -56,9 +61,28 @@ interface CompassState {
 
 const INTERACT_NPC_DIST = 145;
 const INTERACT_COLLECT_DIST = 72;
+const INTERACT_PORTAL_DIST = 88;
+const PORTAL_TAP_RADIUS = 64;
 const DISCOVER_DIST = 190;
 const BELL_RANGE = 215;
 const NPC_TAP_RADIUS = 58;
+
+function getCollectiblePos(mapData: WorldMapData, col: CollectibleDef): Vec2 {
+  return mapData.collectiblePositions?.[col.id] ?? col.pos;
+}
+
+function formatPortalLabel(portal: ZonePortal): string {
+  if (portal.targetZone === 'velke_brezno') {
+    return `← ${portal.label}`;
+  }
+  if (portal.transport === 'bike') {
+    return `Do: ${portal.label}`;
+  }
+  if (portal.transport === 'ferry') {
+    return `Přívozem: ${portal.label}`;
+  }
+  return `Hurvínkem: ${portal.label}`;
+}
 
 const QUEST_STATUS_BADGES: Record<
   QuestStatus,
@@ -108,6 +132,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onDiscoverLandmark,
   onToggleBike,
   onPinQuest,
+  onTravelZone,
   paused,
   teleportTarget,
   bubbleEvent,
@@ -118,7 +143,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const rendererRef = useRef<WorldRenderer | null>(null);
   const simRef = useRef<WorldSim | null>(null);
 
+  const currentZone: ZoneId = mapData.zoneId ?? 'velke_brezno';
   const npcPositions = useMemo(() => getNpcPositions(mapData), [mapData]);
+  const zoneCollectibles = useMemo(
+    () => COLLECTIBLES.filter((c) => c.zoneId === currentZone),
+    [currentZone]
+  );
   const questGivers = useMemo(() => {
     const out = {} as Record<QuestId, NpcId>;
     for (const qId of Object.keys(QUESTS) as QuestId[]) {
@@ -209,6 +239,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     gameState,
     paused,
     npcPositions,
+    zoneCollectibles,
     questGivers,
     onPlayerMove,
     onInteractNpc,
@@ -216,12 +247,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     onDiscoverLandmark,
     onToggleBike,
     onPinQuest,
+    onTravelZone,
   });
   propsRef.current = {
     mapData,
     gameState,
     paused,
     npcPositions,
+    zoneCollectibles,
     questGivers,
     onPlayerMove,
     onInteractNpc,
@@ -229,12 +262,28 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     onDiscoverLandmark,
     onToggleBike,
     onPinQuest,
+    onTravelZone,
   };
 
   // Sync discovered set when React adds landmarks (or resets on new game)
   useEffect(() => {
     discoveredRef.current = new Set(gameState.discoveredLandmarks);
   }, [gameState.discoveredLandmarks]);
+
+  // Sync player/camera cleanly on zone switch
+  const lastZoneRef = useRef<ZoneId>(currentZone);
+  useEffect(() => {
+    if (lastZoneRef.current !== currentZone) {
+      lastZoneRef.current = currentZone;
+      playerPosRef.current = { ...gameState.playerPos };
+      playerDirRef.current = { ...gameState.playerDir };
+      camRef.current = { ...gameState.playerPos };
+      clickTargetRef.current = null;
+      setNpcPreviewId(null);
+      setPrompt(null);
+      lastPromptKeyRef.current = '';
+    }
+  }, [currentZone, gameState.playerPos, gameState.playerDir]);
 
   // Sync position when game switches from title or resets
   useEffect(() => {
@@ -303,11 +352,35 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     const p = target ?? prompt;
     if (!p) return;
     soundEngine.playClick();
-    if (p.kind === 'npc') {
+    if (p.kind === 'portal' && p.portal) {
+      propsRef.current.onTravelZone?.(p.portal.targetZone, p.portal.transport);
+    } else if (p.kind === 'npc') {
       propsRef.current.onInteractNpc(p.id as NpcId);
-    } else {
+    } else if (p.kind === 'collectible') {
       propsRef.current.onCollectItem(p.id as CollectibleId);
     }
+  };
+
+  // Recenter camera & reset zoom cleanly on player
+  const handleRecenter = () => {
+    soundEngine.playClick();
+    const { w, h } = viewSizeRef.current;
+    const nextZoom = computeAdaptiveZoom(w);
+    zoomRef.current = nextZoom;
+    userZoomedRef.current = false;
+    const halfW = w / nextZoom / 2;
+    const halfH = h / nextZoom / 2;
+    const md = propsRef.current.mapData;
+    camRef.current = {
+      x:
+        halfW * 2 >= md.width
+          ? md.width / 2
+          : Math.max(halfW, Math.min(md.width - halfW, playerPosRef.current.x)),
+      y:
+        halfH * 2 >= md.height
+          ? md.height / 2
+          : Math.max(halfH, Math.min(md.height - halfH, playerPosRef.current.y)),
+    };
   };
 
   // Keyboard listeners
@@ -348,15 +421,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       if (k === 'e' || k === ' ' || k === 'enter') {
         const nearest = findNearestInteractable(
           playerPosRef.current,
+          propsRef.current.mapData,
           propsRef.current.npcPositions,
+          propsRef.current.zoneCollectibles,
           propsRef.current.gameState.collectiblesFound
         );
         if (nearest) {
           e.preventDefault();
           soundEngine.playClick();
-          if (nearest.kind === 'npc') {
+          if (nearest.kind === 'portal' && nearest.portal) {
+            propsRef.current.onTravelZone?.(nearest.portal.targetZone, nearest.portal.transport);
+          } else if (nearest.kind === 'npc') {
             propsRef.current.onInteractNpc(nearest.id as NpcId);
-          } else {
+          } else if (nearest.kind === 'collectible') {
             propsRef.current.onCollectItem(nearest.id as CollectibleId);
           }
         }
@@ -464,6 +541,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         gameState: gs,
         paused: isPaused,
         npcPositions: npcs,
+        zoneCollectibles: zCollectibles,
         questGivers: qGivers,
         onPlayerMove: emitMove,
         onDiscoverLandmark: emitDiscover,
@@ -557,10 +635,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           stepAccumRef.current = 0.2;
         }
 
-        // Auto-discover landmarks when entering ~190 px radius
+        // Auto-discover landmarks when entering ~190 px radius (guarded for current zone)
         for (const lmId of Object.keys(md.anchors) as LandmarkId[]) {
           if (discoveredRef.current.has(lmId)) continue;
-          const ap = md.anchors[lmId].pos;
+          const anchor = md.anchors[lmId];
+          if (!anchor) continue;
+          const ap = anchor.pos;
           if (Math.hypot(playerPosRef.current.x - ap.x, playerPosRef.current.y - ap.y) <= DISCOVER_DIST) {
             discoveredRef.current.add(lmId);
             emitDiscover(lmId);
@@ -592,8 +672,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       let targetCenterX = playerPosRef.current.x;
       let targetCenterY = playerPosRef.current.y;
       if (gs.phase === 'title') {
-        targetCenterX = 1360 + Math.sin(sim.time * 0.12) * 320;
-        targetCenterY = 930 + Math.cos(sim.time * 0.09) * 140;
+        targetCenterX = md.width * 0.5 + Math.sin(sim.time * 0.12) * Math.min(320, md.width * 0.14);
+        targetCenterY = md.height * 0.54 + Math.cos(sim.time * 0.09) * Math.min(140, md.height * 0.1);
       }
 
       // Clamp camera center cleanly to world bounds (center if zoomed view >= world)
@@ -616,7 +696,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       // Nearest interactive prompt check
       const nearest =
         !isPaused && gs.phase === 'playing'
-          ? findNearestInteractable(playerPosRef.current, npcs, gs.collectiblesFound)
+          ? findNearestInteractable(
+              playerPosRef.current,
+              md,
+              npcs,
+              zCollectibles,
+              gs.collectiblesFound
+            )
           : null;
       const promptKey = nearest ? `${nearest.kind}:${nearest.id}` : '';
       if (promptKey !== lastPromptKeyRef.current) {
@@ -627,10 +713,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       // Keep NPC preview banner "Mluvit" state in sync with live player distance
       if (npcPreviewIdRef.current) {
         const pNpc = npcs[npcPreviewIdRef.current];
-        const inRange =
-          Boolean(pNpc) &&
-          Math.hypot(playerPosRef.current.x - pNpc.x, playerPosRef.current.y - pNpc.y) <=
-            INTERACT_NPC_DIST;
+        const inRange = pNpc
+          ? Math.hypot(playerPosRef.current.x - pNpc.x, playerPosRef.current.y - pNpc.y) <=
+            INTERACT_NPC_DIST
+          : false;
         if (inRange !== previewInRangeRef.current) {
           previewInRangeRef.current = inRange;
           setPreviewInRange(inRange);
@@ -691,17 +777,18 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       // 4. Expanding bell ripples & summer pollen
       sim.drawRipplesAndPollen(ctx);
 
-      // 5. Ambient cyclists, M131 "Hurvínek" & peacock Ferdinand
-      sim.drawVehiclesAndWildlife(ctx);
+      // 5. Ambient cyclists, pedestrians, slow cars, M131 "Hurvínek" & peacock Ferdinand
+      sim.drawVehiclesAndWildlife(ctx, gs.timeOfDay);
 
-      // 6. Hidden sparkling collectibles
-      for (const col of COLLECTIBLES) {
+      // 6. Hidden sparkling collectibles (strictly filtered to current zone)
+      for (const col of zCollectibles) {
         if (gs.collectiblesFound.includes(col.id)) continue;
         drawCollectible(
           ctx,
           col,
           sim.time,
-          nearest?.kind === 'collectible' && nearest.id === col.id
+          nearest?.kind === 'collectible' && nearest.id === col.id,
+          getCollectiblePos(md, col)
         );
       }
 
@@ -709,6 +796,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       const drawables: { y: number; draw: () => void }[] = [];
       for (const npcId of Object.keys(npcs) as NpcId[]) {
         const np = npcs[npcId];
+        if (!np) continue;
+        const npcDef = NPCS[npcId];
+        if (!npcDef) continue;
         const dist = Math.hypot(playerPosRef.current.x - np.x, playerPosRef.current.y - np.y);
         const badge = getNpcQuestBadge(npcId, gs.quests, qGivers);
         drawables.push({
@@ -716,7 +806,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           draw: () =>
             drawNpc(
               ctx,
-              NPCS[npcId],
+              npcDef,
               np,
               sim.time,
               badge,
@@ -765,7 +855,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [mapData]);
+  }, [mapData, currentZone]);
 
   // Pointer handler on canvas: two-finger pinch-to-zoom + direct tap only on nearby NPC/collectible (no tap-to-walk!)
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -805,10 +895,23 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     const wx = camRef.current.x + (sx - vw / 2) / zoom;
     const wy = camRef.current.y + (sy - vh / 2) / zoom;
 
+    // Single tap/click on a ZonePortal (<= 64 px) travels directly to the target zone
+    if (mapData.portals && mapData.portals.length > 0 && onTravelZone) {
+      for (const portal of mapData.portals) {
+        if (Math.hypot(wx - portal.pos.x, wy - (portal.pos.y - 24)) <= PORTAL_TAP_RADIUS) {
+          soundEngine.playClick();
+          setNpcPreviewId(null);
+          onTravelZone(portal.targetZone, portal.transport);
+          return;
+        }
+      }
+    }
+
     let hitNpc: NpcId | null = null;
     let bestHitDist = Infinity;
     for (const id of Object.keys(npcPositions) as NpcId[]) {
       const np = npcPositions[id];
+      if (!np) continue;
       const hitDist = Math.hypot(wx - np.x, wy - (np.y - 16));
       if (hitDist <= NPC_TAP_RADIUS && hitDist < bestHitDist) {
         bestHitDist = hitDist;
@@ -818,6 +921,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
     if (hitNpc) {
       const np = npcPositions[hitNpc];
+      if (!np) return;
       const playerDist = Math.hypot(playerPosRef.current.x - np.x, playerPosRef.current.y - np.y);
       soundEngine.playClick();
       if (playerDist <= INTERACT_NPC_DIST) {
@@ -831,11 +935,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       return;
     }
 
-    for (const col of COLLECTIBLES) {
+    for (const col of zoneCollectibles) {
       if (gameState.collectiblesFound.includes(col.id)) continue;
-      if (Math.hypot(wx - col.pos.x, wy - (col.pos.y - 6)) <= 36) {
+      const cp = getCollectiblePos(mapData, col);
+      if (Math.hypot(wx - cp.x, wy - (cp.y - 6)) <= 36) {
         if (
-          Math.hypot(playerPosRef.current.x - col.pos.x, playerPosRef.current.y - col.pos.y) <=
+          Math.hypot(playerPosRef.current.x - cp.x, playerPosRef.current.y - cp.y) <=
           INTERACT_COLLECT_DIST
         ) {
           soundEngine.playClick();
@@ -1001,7 +1106,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             position: 'absolute',
             left: compass.x,
             top: compass.y,
-            transform: 'translate(-50%, -50%)',
+            transform:
+              compass.x > viewSizeRef.current.w * 0.62
+                ? 'translate(-100%, -50%)'
+                : compass.x < viewSizeRef.current.w * 0.38
+                  ? 'translate(0%, -50%)'
+                  : 'translate(-50%, -50%)',
             pointerEvents: 'none',
             display: 'flex',
             alignItems: 'center',
@@ -1050,12 +1160,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       {(() => {
         if (!npcPreviewId || paused || gameState.phase !== 'playing') return null;
         const npc = NPCS[npcPreviewId];
+        const npPos = npcPositions[npcPreviewId];
+        if (!npc || !npPos) return null;
         const lm = LANDMARKS[npc.landmarkId];
         const qId = findQuestIdForNpc(npcPreviewId, gameState);
         const quest = qId ? QUESTS[qId] : null;
         const qStatus: QuestStatus | null = qId ? (gameState.quests[qId]?.status ?? null) : null;
         const badgeStyle = qStatus ? QUEST_STATUS_BADGES[qStatus] : null;
-        const npPos = npcPositions[npcPreviewId];
         const liveDistMeters = Math.max(
           1,
           Math.round(Math.hypot(npPos.x - playerPosRef.current.x, npPos.y - playerPosRef.current.y) / 6)
@@ -1292,6 +1403,44 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </span>
           <span style={{ fontSize: 16 }}>{prompt.icon}</span>
           <span>{prompt.label}</span>
+        </button>
+      )}
+
+      {/* Compact Camera Recenter Button (bottom-right above safe area, never overlaps joystick or minimap) */}
+      {!paused && gameState.phase === 'playing' && (
+        <button
+          type="button"
+          title="Vycentrovat kameru"
+          aria-label="Vycentrovat kameru"
+          onPointerDown={stopControlEvent}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleRecenter();
+          }}
+          style={{
+            position: 'absolute',
+            right: isTouchMode ? 'max(16px, env(safe-area-inset-right))' : 20,
+            bottom: isTouchMode ? 'max(162px, calc(env(safe-area-inset-bottom) + 162px))' : 84,
+            width: isTouchMode ? 42 : 40,
+            height: isTouchMode ? 42 : 40,
+            borderRadius: '50%',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 18,
+            background: 'rgba(255, 250, 236, 0.9)',
+            border: '2px solid rgba(130, 96, 52, 0.45)',
+            boxShadow: '0 6px 18px rgba(36, 28, 16, 0.22)',
+            color: '#2d2418',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
+            cursor: 'pointer',
+            zIndex: 11,
+            padding: 0,
+            touchAction: 'none',
+          }}
+        >
+          🎯
         </button>
       )}
 
@@ -1556,15 +1705,34 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
 function findNearestInteractable(
   playerPos: Vec2,
-  npcPositions: Record<NpcId, Vec2>,
+  mapData: WorldMapData,
+  npcPositions: Partial<Record<NpcId, Vec2>>,
+  zoneCollectibles: CollectibleDef[],
   collectiblesFound: CollectibleId[]
 ): PromptState | null {
   let bestDist = Infinity;
   let best: PromptState | null = null;
 
-  for (const col of COLLECTIBLES) {
+  if (mapData.portals && mapData.portals.length > 0) {
+    for (const portal of mapData.portals) {
+      const d = Math.hypot(playerPos.x - portal.pos.x, playerPos.y - portal.pos.y);
+      if (d <= INTERACT_PORTAL_DIST && d < bestDist) {
+        bestDist = d;
+        best = {
+          kind: 'portal',
+          id: portal.id,
+          label: formatPortalLabel(portal),
+          icon: portal.icon,
+          portal,
+        };
+      }
+    }
+  }
+
+  for (const col of zoneCollectibles) {
     if (collectiblesFound.includes(col.id)) continue;
-    const d = Math.hypot(playerPos.x - col.pos.x, playerPos.y - col.pos.y);
+    const cp = getCollectiblePos(mapData, col);
+    const d = Math.hypot(playerPos.x - cp.x, playerPos.y - cp.y);
     if (d <= INTERACT_COLLECT_DIST && d < bestDist) {
       bestDist = d;
       best = {
@@ -1578,10 +1746,12 @@ function findNearestInteractable(
 
   for (const id of Object.keys(npcPositions) as NpcId[]) {
     const np = npcPositions[id];
+    if (!np) continue;
     const d = Math.hypot(playerPos.x - np.x, playerPos.y - np.y);
     if (d <= INTERACT_NPC_DIST && d < bestDist) {
       bestDist = d;
       const npc = NPCS[id];
+      if (!npc) continue;
       const lm = LANDMARKS[npc.landmarkId];
       best = {
         kind: 'npc',
@@ -1598,7 +1768,7 @@ function findNearestInteractable(
 function computeEdgeCompass(
   gs: GameState,
   mapData: WorldMapData,
-  npcPositions: Record<NpcId, Vec2>,
+  npcPositions: Partial<Record<NpcId, Vec2>>,
   camCenterX: number,
   camCenterY: number,
   viewW: number,
@@ -1610,38 +1780,83 @@ function computeEdgeCompass(
   let targetPos: Vec2 | null = null;
   let label = '';
   let icon = '⭐';
+  const zoneId = mapData.zoneId ?? 'velke_brezno';
+
+  const resolveCrossZonePortal = (targetZone: ZoneId): ZonePortal | null => {
+    if (!mapData.portals || mapData.portals.length === 0) return null;
+    return (
+      mapData.portals.find((p) => p.targetZone === targetZone) ??
+      mapData.portals.find((p) => p.targetZone === 'velke_brezno') ??
+      null
+    );
+  };
 
   if (localPinnedNpcId && npcPositions[localPinnedNpcId]) {
     const npc = NPCS[localPinnedNpcId];
-    targetPos = npcPositions[localPinnedNpcId];
+    targetPos = npcPositions[localPinnedNpcId] ?? null;
     label = npc.name;
-    icon = LANDMARKS[npc.landmarkId].icon;
+    icon = LANDMARKS[npc.landmarkId]?.icon ?? '⭐';
   } else {
     // Prefer explicit activeQuestId
     const activeQ = gs.activeQuestId ? QUESTS[gs.activeQuestId] : null;
     if (activeQ && gs.quests[activeQ.id]?.status !== 'completed') {
       const st = gs.quests[activeQ.id].status;
       if (st === 'active' && activeQ.targetLandmarkId) {
+        const anchor = mapData.anchors[activeQ.targetLandmarkId];
         const lm = LANDMARKS[activeQ.targetLandmarkId];
-        targetPos = mapData.anchors[activeQ.targetLandmarkId].interactPos;
-        label = lm.shortName;
-        icon = lm.icon;
+        if (anchor) {
+          targetPos = anchor.interactPos;
+          label = lm?.shortName ?? '';
+          icon = lm?.icon ?? '⭐';
+        } else if (lm && lm.zoneId !== zoneId) {
+          const portal = resolveCrossZonePortal(lm.zoneId);
+          if (portal) {
+            targetPos = portal.pos;
+            label = formatPortalLabel(portal);
+            icon = portal.icon;
+          }
+        }
       } else {
-        targetPos = npcPositions[activeQ.giver];
-        label = NPCS[activeQ.giver].name;
-        icon = LANDMARKS[activeQ.landmarkId].icon;
+        const giverPos = npcPositions[activeQ.giver];
+        const giver = NPCS[activeQ.giver];
+        if (giverPos && giver) {
+          targetPos = giverPos;
+          label = giver.name;
+          icon = LANDMARKS[activeQ.landmarkId]?.icon ?? '⭐';
+        } else if (activeQ.zoneId !== zoneId) {
+          const portal = resolveCrossZonePortal(activeQ.zoneId);
+          if (portal) {
+            targetPos = portal.pos;
+            label = formatPortalLabel(portal);
+            icon = portal.icon;
+          }
+        }
       }
     } else {
-      // Fallback to next ready or available quest giver
+      // Fallback to next ready or available quest giver in current zone first, then cross-zone portal
       const order = Object.keys(QUESTS) as QuestId[];
+      const localNextQ =
+        order.find((id) => QUESTS[id].zoneId === zoneId && gs.quests[id]?.status === 'ready') ??
+        order.find((id) => QUESTS[id].zoneId === zoneId && gs.quests[id]?.status === 'available');
       const nextQ =
+        localNextQ ??
         order.find((id) => gs.quests[id]?.status === 'ready') ??
         order.find((id) => gs.quests[id]?.status === 'available');
       if (nextQ) {
         const q = QUESTS[nextQ];
-        targetPos = npcPositions[q.giver];
-        label = NPCS[q.giver].name;
-        icon = LANDMARKS[q.landmarkId].icon;
+        const gPos = npcPositions[q.giver];
+        if (gPos) {
+          targetPos = gPos;
+          label = NPCS[q.giver].name;
+          icon = LANDMARKS[q.landmarkId]?.icon ?? '⭐';
+        } else if (q.zoneId !== zoneId) {
+          const portal = resolveCrossZonePortal(q.zoneId);
+          if (portal) {
+            targetPos = portal.pos;
+            label = formatPortalLabel(portal);
+            icon = portal.icon;
+          }
+        }
       }
     }
   }
@@ -1656,8 +1871,8 @@ function computeEdgeCompass(
   const sx = viewW / 2 + relX * zoom;
   const sy = viewH / 2 + relY * zoom;
 
-  const marginX = isTouchMode ? 68 : 94;
-  const marginTop = isTouchMode ? 104 : 88;
+  const marginX = isTouchMode ? 18 : 26;
+  const marginTop = isTouchMode ? 156 : 96;
   const marginBottom = isTouchMode ? 174 : 104;
 
   // Hide compass if target is already comfortably inside visible zoomed viewport

@@ -1,5 +1,7 @@
 export type HeroId = 'matej' | 'tereza';
 
+export type ZoneId = 'velke_brezno' | 'valtirov' | 'povrly' | 'zubrnice';
+
 export type LandmarkId =
   | 'babicka'
   | 'coop'
@@ -14,7 +16,16 @@ export type LandmarkId =
   | 'skola1'
   | 'jidelna'
   | 'skola2'
-  | 'skolka';
+  | 'skolka'
+  | 'valtirov_piskovna'
+  | 'valtirov_kopecek'
+  | 'valtirov_hrobka'
+  | 'povrly_privoz'
+  | 'povrly_nestedice'
+  | 'povrly_kozivrch'
+  | 'zubrnice_nadrazi'
+  | 'zubrnice_skanzen'
+  | 'zubrnice_kostel';
 
 export type NpcId =
   | 'babicka'
@@ -29,7 +40,13 @@ export type NpcId =
   | 'karel'
   | 'jarka'
   | 'jana'
-  | 'lucka';
+  | 'lucka'
+  | 'patrik'
+  | 'bozena'
+  | 'ondrej'
+  | 'dalibor'
+  | 'klara'
+  | 'vera';
 
 export type QuestId =
   | 'q_babicka'
@@ -42,6 +59,11 @@ export type QuestId =
   | 'q_jidelna'
   | 'q_skola2'
   | 'q_skolka'
+  | 'q_piskovna'
+  | 'q_valtirov'
+  | 'q_kozivrch'
+  | 'q_povrly'
+  | 'q_zubrnice'
   | 'q_slavnost';
 
 export type MiniGameId =
@@ -55,9 +77,18 @@ export type MiniGameId =
   | 'canteen'
   | 'chalkboard'
   | 'kindergarten'
+  | 'inline_race'
+  | 'panorama'
+  | 'oldshop'
   | 'radio';
 
-export type CollectibleId = 'tacek' | 'zalud' | 'jizdenka';
+export type CollectibleId =
+  | 'tacek'
+  | 'zalud'
+  | 'jizdenka'
+  | 'kolecko'
+  | 'znelce'
+  | 'zvonek_skanzen';
 
 export type InventoryItemId =
   | 'ubrousek'
@@ -77,9 +108,18 @@ export type InventoryItemId =
   | 'krida'
   | 'slunicko_razitko'
   | 'kronika'
+  | 'medaile_piskovna'
+  | 'preclik_kopecek'
+  | 'erb_chotek'
+  | 'dalekohled_kozi'
+  | 'stuha_povrly'
+  | 'balicek_zubrnice'
   | 'tacek'
   | 'zalud'
-  | 'jizdenka';
+  | 'jizdenka'
+  | 'kolecko'
+  | 'znelce'
+  | 'zvonek_skanzen';
 
 export type TimeOfDay = 'rano' | 'dopoledne' | 'poledne' | 'odpoledne' | 'zlata';
 
@@ -133,7 +173,18 @@ export interface LandmarkAnchor {
   footprint: Rect;
 }
 
+export interface ZonePortal {
+  id: string;
+  targetZone: ZoneId;
+  pos: Vec2;
+  label: string;
+  sublabel: string;
+  icon: string;
+  transport: 'bike' | 'ferry' | 'train';
+}
+
 export interface WorldMapData {
+  zoneId?: ZoneId;
   source: 'osm' | 'fallback';
   width: number;
   height: number;
@@ -151,19 +202,21 @@ export interface WorldMapData {
   rails: MapRail[];
   streetSigns: StreetSign[];
   trees: { x: number; y: number; r: number; shade: number }[];
-  anchors: Record<LandmarkId, LandmarkAnchor>;
+  anchors: Partial<Record<LandmarkId, LandmarkAnchor>>;
+  portals?: ZonePortal[];
   colliders: Rect[];
-  ferryDock: Vec2;
+  ferryDock?: Vec2;
   ferryNorthDock?: Vec2;
   labeSouthBank?: Vec2[];
   labeNorthBank?: Vec2[];
   labeRiverPolygon?: Vec2[];
   tennisCourts?: Rect[];
-  peacockZone: Rect;
-  piskovnaOval: { cx: number; cy: number; rx: number; ry: number };
-  ropikPos: Vec2;
-  jiskraPitch: Rect;
+  peacockZone?: Rect;
+  piskovnaOval?: { cx: number; cy: number; rx: number; ry: number };
+  ropikPos?: Vec2;
+  jiskraPitch?: Rect;
   signposts: { text: string; sub?: string; x: number; y: number }[];
+  collectiblePositions?: Partial<Record<CollectibleId, Vec2>>;
 }
 
 export interface HeroDef {
@@ -181,6 +234,7 @@ export interface HeroDef {
 
 export interface LandmarkDef {
   id: LandmarkId;
+  zoneId: ZoneId;
   name: string;
   shortName: string;
   address: string;
@@ -192,6 +246,7 @@ export interface LandmarkDef {
 
 export interface NpcDef {
   id: NpcId;
+  zoneId: ZoneId;
   name: string;
   role: string;
   landmarkId: LandmarkId;
@@ -213,6 +268,7 @@ export interface InventoryItemDef {
 
 export interface CollectibleDef {
   id: CollectibleId;
+  zoneId: ZoneId;
   itemId: InventoryItemId;
   name: string;
   hint: string;
@@ -223,16 +279,20 @@ export interface CollectibleDef {
 
 export interface PostcardDef {
   id: LandmarkId;
+  zoneId: ZoneId;
   title: string;
   subtitle: string;
   realFact: string;
   accentColor: string;
   badge: string;
   icon: string;
+  photo?: string;
+  photoCredit?: string;
 }
 
 export interface QuestDef {
   id: QuestId;
+  zoneId: ZoneId;
   title: string;
   shortTitle: string;
   giver: NpcId;
@@ -244,6 +304,12 @@ export interface QuestDef {
   rewardItems: InventoryItemId[];
   unlocksPostcard: LandmarkId;
   miniGame?: MiniGameId;
+}
+
+export interface GameRecords {
+  bestInlineMs: number | null;
+  bestPenaltyScore: number;
+  ferryZeroSplash: boolean;
 }
 
 export interface DialogueChoice {
@@ -281,6 +347,8 @@ export type RadioVariantId = 'slavnostni' | 'babicka' | 'cibich';
 export interface GameState {
   phase: 'title' | 'playing' | 'ending';
   heroId: HeroId;
+  currentZone: ZoneId;
+  visitedZones: ZoneId[];
   playerPos: Vec2;
   playerDir: Vec2;
   onBike: boolean;
@@ -295,6 +363,7 @@ export interface GameState {
   flags: Record<string, boolean | string>;
   radioVariant: RadioVariantId | null;
   bellRings: number;
+  records: GameRecords;
   startedAt: number;
   finishedAt: number | null;
 }

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { soundEngine } from '../../audio/soundEngine';
 
 interface FerryCrossingGameProps {
-  onWin: () => void;
+  onWin: (zeroSplash?: boolean) => void;
   onCancel: () => void;
 }
 
@@ -404,7 +404,8 @@ export const FerryCrossingGame: React.FC<FerryCrossingGameProps> = ({ onWin, onC
           setStatus('won');
           setTip('Přistáváme v Povrlech! Převozník Tomáš mává z mola a termoska je v suchu.');
           soundEngine.playQuestDone();
-          winTimerRef.current = window.setTimeout(() => onWin(), 900);
+          const zeroSplash = localHits === 0;
+          winTimerRef.current = window.setTimeout(() => onWin(zeroSplash), 900);
         }
       } else {
         // Gentle glide to center of Povrly pier during celebration

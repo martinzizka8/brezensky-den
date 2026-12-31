@@ -10,11 +10,21 @@ import { SchoolBellGame } from './SchoolBellGame';
 import { SchoolCanteenGame } from './SchoolCanteenGame';
 import { ChalkboardGame } from './ChalkboardGame';
 import { KindergartenSortGame } from './KindergartenSortGame';
+import { InlineRaceGame } from './InlineRaceGame';
+import { PanoramaLookoutGame } from './PanoramaLookoutGame';
+import { OldShopGame } from './OldShopGame';
 import { VillageRadioModal } from './VillageRadioModal';
+
+export interface MiniGameResult {
+  radioVariant?: RadioVariantId;
+  inlineMs?: number;
+  penaltyScore?: number;
+  ferryZeroSplash?: boolean;
+}
 
 interface MiniGameHostProps {
   miniGame: MiniGameId;
-  onComplete: (payload?: { radioVariant?: RadioVariantId }) => void;
+  onComplete: (payload?: MiniGameResult) => void;
   onCancel: () => void;
 }
 
@@ -69,6 +79,21 @@ const META: Record<MiniGameId, { title: string; subtitle: string; icon: string }
     subtitle: 'MŠ Alej sportovců 286 — pořádek s paní ředitelkou Pavlou',
     icon: '🐞',
   },
+  inline_race: {
+    title: 'In-line časovka v Pískovně',
+    subtitle: '500 m asfaltový ovál u Valtířova — 2 kola na čas',
+    icon: '🛼',
+  },
+  panorama: {
+    title: 'Vyhlídka z Kozího vrchu',
+    subtitle: 'Najděte dalekohledem čtyři dominanty Velkého Března',
+    icon: '🔭',
+  },
+  oldshop: {
+    title: 'Kupecký krámek ve skanzenu',
+    subtitle: 'Muzeum v přírodě Zubrnice — odvažte nákup na mosazných vahách',
+    icon: '⚖️',
+  },
   radio: {
     title: 'Hlášení obecního rozhlasu',
     subtitle: 'Děčínská 211 — pozvěte celou obec na slavnost',
@@ -105,13 +130,19 @@ export const MiniGameHost: React.FC<MiniGameHostProps> = ({ miniGame, onComplete
             <TrainSwitchGame onWin={() => onComplete()} onCancel={onCancel} />
           )}
           {miniGame === 'ferry' && (
-            <FerryCrossingGame onWin={() => onComplete()} onCancel={onCancel} />
+            <FerryCrossingGame
+              onWin={(ferryZeroSplash) => onComplete({ ferryZeroSplash })}
+              onCancel={onCancel}
+            />
           )}
           {miniGame === 'quiz' && (
             <BreznoQuizGame onWin={() => onComplete()} onCancel={onCancel} />
           )}
           {miniGame === 'penalty' && (
-            <PenaltyShootoutGame onWin={() => onComplete()} onCancel={onCancel} />
+            <PenaltyShootoutGame
+              onWin={(penaltyScore) => onComplete({ penaltyScore })}
+              onCancel={onCancel}
+            />
           )}
           {miniGame === 'schoolbell' && (
             <SchoolBellGame onComplete={() => onComplete()} onCancel={onCancel} />
@@ -124,6 +155,18 @@ export const MiniGameHost: React.FC<MiniGameHostProps> = ({ miniGame, onComplete
           )}
           {miniGame === 'kindergarten' && (
             <KindergartenSortGame onComplete={() => onComplete()} onCancel={onCancel} />
+          )}
+          {miniGame === 'inline_race' && (
+            <InlineRaceGame
+              onWin={(inlineMs) => onComplete({ inlineMs })}
+              onCancel={onCancel}
+            />
+          )}
+          {miniGame === 'panorama' && (
+            <PanoramaLookoutGame onWin={() => onComplete()} onCancel={onCancel} />
+          )}
+          {miniGame === 'oldshop' && (
+            <OldShopGame onWin={() => onComplete()} onCancel={onCancel} />
           )}
           {miniGame === 'radio' && (
             <VillageRadioModal

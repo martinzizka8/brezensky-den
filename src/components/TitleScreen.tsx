@@ -101,17 +101,26 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div className="title-enamel-plaque">
           <span>Velké Březno</span>
           <span>•</span>
-          <span>403 23</span>
+          <span>Valtířov</span>
           <span>•</span>
-          <span>Okres Ústí nad Labem</span>
+          <span>Povrly &amp; Kozí vrch</span>
+          <span>•</span>
+          <span>Zubrnice</span>
         </div>
 
         <h1 className="title-heading">Velkobřezenský den</h1>
         <p className="title-subtitle">
-          Prožij jeden slunečný sobotní den ve skutečném Velkém Březně — od Zahradnictví Kolev v
-          Klášterní přes Coop, obě budovy školy i školku, pivovar, nádraží s Hurvínkem, přívoz
-          napříč Labem a Řopík až na odpolední zámeckou slavnost.
+          Vydej se na slunečný sobotní výlet po čtyřech skutečných místech Velkobřezenska — od
+          zámku, pivovaru a škol přes in-line ovál v Pískovně ve Valtířově, přívozem na vyhlídku
+          Kozí vrch (379 m n. m.) i Hurvínkem T3 až do skanzenu v Zubrnicích.
         </p>
+
+        <div className="title-zone-strip" aria-label="4 skutečné lokality ve hře">
+          <span className="title-zone-pill">🏰 Velké Březno</span>
+          <span className="title-zone-pill">🛼 Valtířov · Pískovna</span>
+          <span className="title-zone-pill">⛰️ Povrly · Kozí vrch 379 m</span>
+          <span className="title-zone-pill">🚂 Zubrnice · Hurvínek T3</span>
+        </div>
 
         <div className="hero-picker" role="radiogroup" aria-label="Výběr postavy">
           {(['matej', 'tereza'] as HeroId[]).map((heroId) => {

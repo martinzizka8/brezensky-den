@@ -677,8 +677,12 @@ export class WorldRenderer {
     const pad = 10;
     const ids = Object.keys(mapData.anchors) as LandmarkId[];
     for (const id of ids) {
-      if (id === 'jiskra' || id === 'privoz') continue; // open areas
-      const fp = mapData.anchors[id].footprint;
+      if (id === 'jiskra' || id === 'privoz' || id === 'povrly_privoz' || id === 'valtirov_piskovna') {
+        continue; // open areas
+      }
+      const anchor = mapData.anchors[id];
+      if (!anchor) continue;
+      const fp = anchor.footprint;
       if (
         b.cx >= fp.x - pad &&
         b.cx <= fp.x + fp.w + pad &&
@@ -763,21 +767,44 @@ export class WorldRenderer {
     shDx: number,
     shDy: number
   ) {
-    this.drawZamek(ctx, mapData, shDx, shDy);
-    this.drawPivovar(ctx, mapData, shDx, shDy);
-    this.drawCoopAndAlzaBox(ctx, mapData, shDx, shDy);
-    this.drawUrad(ctx, mapData, shDx, shDy);
-    this.drawNadrazi(ctx, mapData, shDx, shDy);
-    this.drawTivoli(ctx, mapData, shDx, shDy);
-    this.drawBabicka(ctx, mapData, shDx, shDy);
-    this.drawSkola1(ctx, mapData, shDx, shDy);
-    this.drawJidelna(ctx, mapData, shDx, shDy);
-    this.drawSkola2(ctx, mapData, shDx, shDy);
-    this.drawSkolka(ctx, mapData, shDx, shDy);
-    this.drawJiskra(ctx, mapData);
-    this.drawTennisCourts(ctx, mapData);
-    this.drawRopik(ctx, mapData, shDx, shDy);
-    this.drawPrivozPier(ctx, mapData);
+    const a = mapData.anchors;
+    const zoneId = mapData.zoneId ?? 'velke_brezno';
+
+    // Velké Březno core landmarks (strictly guarded)
+    if (a.zamek) this.drawZamek(ctx, mapData, shDx, shDy);
+    if (a.pivovar) this.drawPivovar(ctx, mapData, shDx, shDy);
+    if (a.coop) this.drawCoopAndAlzaBox(ctx, mapData, shDx, shDy);
+    if (a.urad) this.drawUrad(ctx, mapData, shDx, shDy);
+    if (a.nadrazi) this.drawNadrazi(ctx, mapData, shDx, shDy);
+    if (a.tivoli) this.drawTivoli(ctx, mapData, shDx, shDy);
+    if (a.babicka) this.drawBabicka(ctx, mapData, shDx, shDy);
+    if (a.skola1) this.drawSkola1(ctx, mapData, shDx, shDy);
+    if (a.jidelna) this.drawJidelna(ctx, mapData, shDx, shDy);
+    if (a.skola2) this.drawSkola2(ctx, mapData, shDx, shDy);
+    if (a.skolka) this.drawSkolka(ctx, mapData, shDx, shDy);
+    if (mapData.jiskraPitch) this.drawJiskra(ctx, mapData);
+    if (mapData.tennisCourts && mapData.tennisCourts.length > 0) {
+      this.drawTennisCourts(ctx, mapData);
+    }
+    if (a.ropik || mapData.ropikPos) this.drawRopik(ctx, mapData, shDx, shDy);
+    if (a.privoz && mapData.ferryDock) this.drawPrivozPier(ctx, mapData);
+
+    // Valtířov landmarks (inline oval ONLY in Valtířov!)
+    if (zoneId === 'valtirov' && mapData.piskovnaOval) {
+      this.drawValtirovPiskovna(ctx, mapData);
+    }
+    if (a.valtirov_kopecek) this.drawValtirovKopecek(ctx, mapData, shDx, shDy);
+    if (a.valtirov_hrobka) this.drawValtirovHrobka(ctx, mapData, shDx, shDy);
+
+    // Povrly / Neštědice landmarks
+    if (a.povrly_privoz) this.drawPovrlyPrivoz(ctx, mapData);
+    if (a.povrly_nestedice) this.drawPovrlyNestedice(ctx, mapData, shDx, shDy);
+    if (a.povrly_kozivrch) this.drawPovrlyKozivrch(ctx, mapData, shDx, shDy);
+
+    // Zubrnice landmarks
+    if (a.zubrnice_nadrazi) this.drawZubrniceNadrazi(ctx, mapData, shDx, shDy);
+    if (a.zubrnice_skanzen) this.drawZubrniceSkanzen(ctx, mapData, shDx, shDy);
+    if (a.zubrnice_kostel) this.drawZubrniceKostel(ctx, mapData, shDx, shDy);
   }
 
   private drawZamek(
@@ -786,7 +813,9 @@ export class WorldRenderer {
     shDx: number,
     shDy: number
   ) {
-    const fp = mapData.anchors.zamek.footprint;
+    const anchor = mapData.anchors.zamek;
+    if (!anchor) return;
+    const fp = anchor.footprint;
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
@@ -913,7 +942,9 @@ export class WorldRenderer {
     shDx: number,
     shDy: number
   ) {
-    const fp = mapData.anchors.pivovar.footprint;
+    const anchor = mapData.anchors.pivovar;
+    if (!anchor) return;
+    const fp = anchor.footprint;
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
@@ -1031,7 +1062,9 @@ export class WorldRenderer {
     shDx: number,
     shDy: number
   ) {
-    const fp = mapData.anchors.coop.footprint;
+    const anchor = mapData.anchors.coop;
+    if (!anchor) return;
+    const fp = anchor.footprint;
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
@@ -1126,7 +1159,9 @@ export class WorldRenderer {
     shDx: number,
     shDy: number
   ) {
-    const fp = mapData.anchors.urad.footprint;
+    const anchor = mapData.anchors.urad;
+    if (!anchor) return;
+    const fp = anchor.footprint;
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
@@ -1227,7 +1262,9 @@ export class WorldRenderer {
     shDx: number,
     shDy: number
   ) {
-    const fp = mapData.anchors.nadrazi.footprint;
+    const anchor = mapData.anchors.nadrazi;
+    if (!anchor) return;
+    const fp = anchor.footprint;
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
@@ -1298,7 +1335,9 @@ export class WorldRenderer {
     shDx: number,
     shDy: number
   ) {
-    const fp = mapData.anchors.tivoli.footprint;
+    const anchor = mapData.anchors.tivoli;
+    if (!anchor) return;
+    const fp = anchor.footprint;
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
@@ -1383,7 +1422,9 @@ export class WorldRenderer {
     shDx: number,
     shDy: number
   ) {
-    const fp = mapData.anchors.babicka.footprint;
+    const anchor = mapData.anchors.babicka;
+    if (!anchor) return;
+    const fp = anchor.footprint;
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
@@ -1514,7 +1555,9 @@ export class WorldRenderer {
     shDx: number,
     shDy: number
   ) {
-    const fp = mapData.anchors.skola1.footprint;
+    const anchor = mapData.anchors.skola1;
+    if (!anchor) return;
+    const fp = anchor.footprint;
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
@@ -1642,13 +1685,887 @@ export class WorldRenderer {
     ctx.restore();
   }
 
+  // ==================== VALTÍŘOV LANDMARKS ====================
+
+  private drawValtirovPiskovna(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
+    const oval = mapData.piskovnaOval;
+    if (!oval) return;
+    const { cx, cy, rx, ry } = oval;
+    const trackW = 30;
+    ctx.save();
+
+    // Soft grassy embankment around the 500 m asphalt in-line oval
+    ctx.fillStyle = '#8eb56c';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx + trackW * 0.5 + 22, ry + trackW * 0.5 + 20, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(72, 102, 48, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Outer gravel curb rim
+    ctx.strokeStyle = '#c8bea4';
+    ctx.lineWidth = trackW + 10;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Smooth slate-gray asphalt in-line track
+    ctx.strokeStyle = '#5c646c';
+    ctx.lineWidth = trackW;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Subtle sunlit asphalt sheen
+    ctx.strokeStyle = 'rgba(130, 140, 150, 0.32)';
+    ctx.lineWidth = trackW - 8;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Crisp outer & inner white track edge markings
+    ctx.strokeStyle = 'rgba(250, 250, 245, 0.78)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx + trackW * 0.42, ry + trackW * 0.42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx - trackW * 0.42, ry - trackW * 0.42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Dashed center lane line
+    ctx.strokeStyle = 'rgba(255, 252, 240, 0.7)';
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([12, 12]);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Green manicured center lawn with mowed stripes
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx - trackW * 0.5 - 5, ry - trackW * 0.5 - 5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#75b052';
+    ctx.fill();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255, 252, 224, 0.1)';
+    for (let sx = cx - rx; sx < cx + rx; sx += 24) {
+      ctx.fillRect(sx, cy - ry, 12, ry * 2);
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#4e7c38';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx - trackW * 0.5 - 5, ry - trackW * 0.5 - 5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Subtle wooden benches inside center lawn
+    for (const bx of [cx - 32, cx + 10]) {
+      ctx.fillStyle = 'rgba(42, 52, 28, 0.22)';
+      roundRect(ctx, bx + 2, cy - 10, 26, 8, 2);
+      ctx.fill();
+      ctx.fillStyle = '#9e6b38';
+      roundRect(ctx, bx, cy - 12, 26, 8, 2);
+      ctx.fill();
+      ctx.strokeStyle = '#5a3a1a';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Center Pískovna 500 m badge inside oval
+    ctx.fillStyle = 'rgba(255, 250, 232, 0.9)';
+    roundRect(ctx, cx - 44, cy + 8, 88, 18, 9);
+    ctx.fill();
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#0369a1';
+    ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('OKRUH 500 m', cx, cy + 17.5);
+
+    // Red-and-white checkered Start/Finish line on the south straight
+    const sfY = cy + ry;
+    const rows = 2;
+    const cols = 6;
+    const cellW = 4;
+    const cellH = trackW / cols;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#d6332e';
+        ctx.fillRect(
+          cx - cellW + r * cellW,
+          sfY - trackW * 0.5 + c * cellH,
+          cellW,
+          cellH
+        );
+      }
+    }
+
+    // Bright orange corner cones along outer curves
+    const coneAngles = [0, 0.45, -0.45, Math.PI, Math.PI + 0.45, Math.PI - 0.45];
+    for (const ang of coneAngles) {
+      const kx = cx + Math.cos(ang) * (rx + trackW * 0.5 + 7);
+      const ky = cy + Math.sin(ang) * (ry + trackW * 0.5 + 7);
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.arc(kx, ky, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(kx, ky, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Wooden Pískovna signpost on the north side
+    this.drawBuildingBadge(ctx, cx, cy - ry - trackW * 0.5 - 18, 'PÍSKOVNA · IN-LINE OVÁL', '#0284c7');
+    ctx.restore();
+  }
+
+  private drawValtirovKopecek(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const anchor = mapData.anchors.valtirov_kopecek;
+    if (!anchor) return;
+    const fp = anchor.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Cozy gravel beer-garden courtyard
+    ctx.fillStyle = '#e5d6b4';
+    roundRect(ctx, fp.x - 16, fp.y - 8, fp.w + 34, fp.h + 44, 14);
+    ctx.fill();
+    ctx.strokeStyle = '#bda87c';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(48, 46, 34, 0.28)';
+    roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w, fp.h - 4, 4);
+    ctx.fill();
+
+    // Warm cream inn facade
+    ctx.fillStyle = '#f6ecd4';
+    roundRect(ctx, fp.x, fp.y + 18, fp.w, fp.h - 18, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#9a7e56';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Arched pub doorway & warm amber windows
+    ctx.fillStyle = '#6c4226';
+    roundRect(ctx, cx - 9, fp.y + fp.h - 20, 18, 20, 5);
+    ctx.fill();
+    ctx.fillStyle = '#e6b85c';
+    for (const wx of [fp.x + 14, fp.x + 30, fp.x + fp.w - 38, fp.x + fp.w - 22]) {
+      ctx.fillRect(wx, fp.y + fp.h - 20, 9, 10);
+      ctx.strokeStyle = '#704b28';
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(wx, fp.y + fp.h - 20, 9, 10);
+    }
+
+    // Terracotta pitched pub roof
+    ctx.fillStyle = '#b94e32';
+    roundRect(ctx, fp.x - 5, fp.y + 2, fp.w + 10, fp.h - 32, 4);
+    ctx.fill();
+    ctx.fillStyle = '#d16745';
+    ctx.fillRect(fp.x - 3, fp.y + 4, fp.w + 6, (fp.h - 32) * 0.45);
+    ctx.strokeStyle = '#712b1a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(fp.x - 5, fp.y + 2, fp.w + 10, fp.h - 32);
+
+    // Beer-garden wooden tables & striped umbrellas
+    const umbrellas = [
+      { x: fp.x + 16, y: fp.y + fp.h + 18, col: '#b45309' },
+      { x: fp.x + fp.w - 16, y: fp.y + fp.h + 18, col: '#2d6b4e' },
+    ];
+    for (const u of umbrellas) {
+      ctx.fillStyle = 'rgba(48, 42, 30, 0.2)';
+      ctx.beginPath();
+      ctx.arc(u.x + 3, u.y + 4, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = u.col;
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#faf3e0';
+      for (let a = 0; a < 4; a++) {
+        ctx.beginPath();
+        ctx.moveTo(u.x, u.y);
+        ctx.arc(u.x, u.y, 12.5, a * (Math.PI / 2), a * (Math.PI / 2) + Math.PI / 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(54, 42, 28, 0.45)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, 12.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Wooden hanging pub sign on iron bracket
+    ctx.strokeStyle = '#3f3830';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(fp.x + fp.w, fp.y + fp.h - 24);
+    ctx.lineTo(fp.x + fp.w + 13, fp.y + fp.h - 24);
+    ctx.stroke();
+    ctx.fillStyle = '#7c3f18';
+    roundRect(ctx, fp.x + fp.w + 3, fp.y + fp.h - 22, 14, 10, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 12, 'HOSTINEC NA KOPEČKU · ČP. 8', '#9a3412');
+    ctx.restore();
+  }
+
+  private drawValtirovHrobka(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const anchor = mapData.anchors.valtirov_hrobka;
+    if (!anchor) return;
+    const fp = anchor.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Stone cemetery terrace & low perimeter wall
+    ctx.fillStyle = '#cfcbb8';
+    roundRect(ctx, fp.x - 16, fp.y - 12, fp.w + 36, fp.h + 28, 12);
+    ctx.fill();
+    ctx.strokeStyle = '#8b8672';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // Gothic Kostel sv. Václava (left block with tall red-tile steeple)
+    const kx = fp.x + 2;
+    const ky = fp.y + 8;
+    const kw = fp.w * 0.48;
+    const kh = fp.h - 14;
+    ctx.fillStyle = 'rgba(42, 46, 36, 0.28)';
+    roundRect(ctx, kx + shDx, ky + shDy, kw, kh, 3);
+    ctx.fill();
+    // Cream church nave
+    ctx.fillStyle = '#f2e8cf';
+    roundRect(ctx, kx, ky + 14, kw, kh - 14, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#8e8064';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // Red-tile gable roof
+    ctx.fillStyle = '#b44830';
+    roundRect(ctx, kx - 2, ky + 4, kw + 4, kh - 28, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#6c2416';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // Gothic steeple tower & red spire
+    const sx = kx + kw * 0.5;
+    const sy = ky + 16;
+    ctx.fillStyle = '#ece0c4';
+    ctx.fillRect(sx - 11, sy - 16, 22, 24);
+    ctx.strokeStyle = '#7e7156';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(sx - 11, sy - 16, 22, 24);
+    ctx.fillStyle = '#9e3320';
+    ctx.beginPath();
+    ctx.moveTo(sx - 13, sy - 15);
+    ctx.lineTo(sx, sy - 38);
+    ctx.lineTo(sx + 13, sy - 15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#5e1d12';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    // Tiny brass cross
+    ctx.strokeStyle = '#d4a026';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - 38);
+    ctx.lineTo(sx, sy - 46);
+    ctx.moveTo(sx - 3.5, sy - 43);
+    ctx.lineTo(sx + 3.5, sy - 43);
+    ctx.stroke();
+
+    // Neoclassical Chotkovská hrobka (right stone tomb with triangular pediment & columns)
+    const hx = kx + kw + 10;
+    const hy = fp.y + 18;
+    const hw = fp.w * 0.44;
+    const hh = fp.h - 24;
+    ctx.fillStyle = 'rgba(42, 46, 36, 0.28)';
+    roundRect(ctx, hx + shDx, hy + shDy, hw, hh, 2);
+    ctx.fill();
+    ctx.fillStyle = '#dcd6c6';
+    roundRect(ctx, hx, hy + 10, hw, hh - 10, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#747064';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    // Stone portico columns
+    ctx.fillStyle = '#ebe6da';
+    for (let i = 0; i < 4; i++) {
+      ctx.fillRect(hx + 5 + i * ((hw - 14) / 3), hy + 20, 4, hh - 22);
+    }
+    // Neoclassical stone pediment triangle
+    ctx.fillStyle = '#cfcab8';
+    ctx.beginPath();
+    ctx.moveTo(hx - 3, hy + 16);
+    ctx.lineTo(hx + hw * 0.5, hy);
+    ctx.lineTo(hx + hw + 3, hy + 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#6c685c';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // Iron crest door
+    ctx.fillStyle = '#3b3c3a';
+    roundRect(ctx, hx + hw * 0.5 - 6, hy + hh - 16, 12, 16, 3);
+    ctx.fill();
+
+    // Tall dark-green cypresses framing the tomb!
+    const cypresses = [
+      { x: hx - 3, y: hy + hh + 2 },
+      { x: hx + hw + 8, y: hy + 18 },
+      { x: hx + hw + 8, y: hy + hh + 2 },
+      { x: kx - 8, y: ky + kh + 2 },
+    ];
+    for (const c of cypresses) {
+      ctx.fillStyle = 'rgba(32, 42, 24, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(c.x + 3, c.y + 4, 7, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#234a30';
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y - 8, 5.5, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#336642';
+      ctx.beginPath();
+      ctx.ellipse(c.x - 1.5, c.y - 10, 2.5, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 36, 'KOSTEL SV. VÁCLAVA & HROBKA', '#57534e');
+    ctx.restore();
+  }
+
+  // ==================== POVRLY / NEŠTĚDICE LANDMARKS ====================
+
+  private drawPovrlyPrivoz(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
+    const anchor = mapData.anchors.povrly_privoz;
+    if (!anchor) return;
+    const p = anchor.pos;
+    ctx.save();
+
+    // Gravel embankment landing pad
+    ctx.fillStyle = '#d3c5a6';
+    roundRect(ctx, p.x - 34, p.y - 18, 68, 36, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#9c8c6c';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Northern wooden ferry pier extending south into the Labe
+    ctx.fillStyle = '#a07242';
+    ctx.fillRect(p.x - 20, p.y, 40, 62);
+    ctx.strokeStyle = '#5a3d20';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(p.x - 20, p.y, 40, 62);
+    ctx.strokeStyle = 'rgba(72, 48, 24, 0.45)';
+    ctx.lineWidth = 1.2;
+    for (let y = p.y + 7; y < p.y + 60; y += 7) {
+      ctx.beginPath();
+      ctx.moveTo(p.x - 19, y);
+      ctx.lineTo(p.x + 19, y);
+      ctx.stroke();
+    }
+
+    // Steel ferry pylon & overhead cable stub
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(p.x - 28, p.y - 14, 7, 26);
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(p.x - 28, p.y - 14, 7, 26);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 24, p.y - 10);
+    ctx.lineTo(p.x + 8, p.y + 68);
+    ctx.stroke();
+
+    // Red-and-white life buoy
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(p.x + 13, p.y + 30, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // Mooring bollards
+    for (const bx of [p.x - 14, p.x + 14]) {
+      for (const by of [p.y + 8, p.y + 52]) {
+        ctx.fillStyle = '#4e351d';
+        ctx.beginPath();
+        ctx.arc(bx, by, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    this.drawBuildingBadge(ctx, p.x, p.y - 30, 'PŘÍVOZ POVRLY · LABE', '#0369a1');
+    ctx.restore();
+  }
+
+  private drawPovrlyNestedice(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const anchor = mapData.anchors.povrly_nestedice;
+    if (!anchor) return;
+    const fp = anchor.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Concrete halt platform
+    ctx.fillStyle = '#cbc4b4';
+    roundRect(ctx, fp.x - 14, fp.y - 8, fp.w + 28, fp.h + 18, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#ece6d4';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(fp.x - 10, fp.y + 2);
+    ctx.lineTo(fp.x + fp.w + 10, fp.y + 2);
+    ctx.stroke();
+
+    // Shelter shadow
+    ctx.fillStyle = 'rgba(42, 46, 36, 0.25)';
+    roundRect(ctx, fp.x + 12 + shDx, fp.y + 12 + shDy, fp.w - 24, fp.h - 24, 4);
+    ctx.fill();
+
+    // Classic Czech halt shelter (cream walls + blue-gray roof)
+    ctx.fillStyle = '#f2ebd8';
+    roundRect(ctx, fp.x + 12, fp.y + 18, fp.w - 24, fp.h - 30, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#6c757d';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.fillStyle = '#3b5978';
+    roundRect(ctx, fp.x + 6, fp.y + 8, fp.w - 12, 22, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#1e354d';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Wooden waiting bench & yellow timetable board
+    ctx.fillStyle = '#9c6a38';
+    ctx.fillRect(cx - 26, fp.y + fp.h - 10, 26, 6);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(cx + 12, fp.y + fp.h - 20, 12, 14);
+    ctx.strokeStyle = '#713f12';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(cx + 12, fp.y + fp.h - 20, 12, 14);
+
+    // Classic blue-white ČD halt plaque
+    ctx.fillStyle = '#1d4f9c';
+    roundRect(ctx, cx - 38, fp.y + 12, 76, 15, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 8.5px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('NEŠTĚDICE', cx, fp.y + 19.5);
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 18, 'NEŠTĚDICE ŽST.', '#1d4f9c');
+    ctx.restore();
+  }
+
+  private drawPovrlyKozivrch(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const anchor = mapData.anchors.povrly_kozivrch;
+    if (!anchor) return;
+    const fp = anchor.footprint;
+    const cx = fp.x + fp.w / 2;
+    const cy = fp.y + fp.h / 2;
+    ctx.save();
+
+    // Rocky grassy summit plateau
+    ctx.fillStyle = '#8aa862';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 4, fp.w * 0.72, fp.h * 0.72, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(72, 92, 48, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Cast shadow of volcanic basalt crag
+    ctx.fillStyle = 'rgba(34, 38, 30, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(cx + shDx * 0.9, cy + shDy * 0.9 + 6, fp.w * 0.48, fp.h * 0.4, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dark volcanic phonolite/basalt crag (Kozí vrch)
+    ctx.fillStyle = '#4b5563';
+    ctx.beginPath();
+    ctx.moveTo(cx - 42, cy + 20);
+    ctx.lineTo(cx - 32, cy - 18);
+    ctx.lineTo(cx - 8, cy - 32);
+    ctx.lineTo(cx + 22, cy - 26);
+    ctx.lineTo(cx + 42, cy - 2);
+    ctx.lineTo(cx + 34, cy + 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#1f2937';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Angular sunlit basalt rock facets
+    ctx.fillStyle = '#6b7280';
+    ctx.beginPath();
+    ctx.moveTo(cx - 32, cy - 18);
+    ctx.lineTo(cx - 8, cy - 32);
+    ctx.lineTo(cx + 6, cy - 4);
+    ctx.lineTo(cx - 24, cy + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#9ca3af';
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, cy - 32);
+    ctx.lineTo(cx + 22, cy - 26);
+    ctx.lineTo(cx + 6, cy - 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Wooden lookout terrace & railing on south-east side
+    ctx.fillStyle = '#a67642';
+    roundRect(ctx, cx - 22, cy + 12, 44, 14, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#5c3c1e';
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(cx - 22, cy + 12, 44, 14);
+
+    // Tourist binocular post
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx + 12, cy + 16);
+    ctx.lineTo(cx + 12, cy - 2);
+    ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(cx + 6, cy - 5, 13, 6);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(cx + 6, cy - 5, 13, 6);
+
+    // Elevation marker board "379 m n. m."
+    ctx.fillStyle = '#facc15';
+    roundRect(ctx, cx - 50, cy + 4, 38, 13, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#713f12';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#1f2937';
+    ctx.font = '800 7px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('379 m', cx - 31, cy + 10.5);
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 16, 'KOZÍ VRCH · 379 m n. m.', '#15803d');
+    ctx.restore();
+  }
+
+  // ==================== ZUBRNICE LANDMARKS ====================
+
+  private drawZubrniceNadrazi(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const anchor = mapData.anchors.zubrnice_nadrazi;
+    if (!anchor) return;
+    const fp = anchor.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Wooden platform along tracks
+    ctx.fillStyle = '#b98f5c';
+    roundRect(ctx, fp.x - 18, fp.y + fp.h - 10, fp.w + 36, 20, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#6c4928';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Parked historic red-and-cream M131 "Hurvínek" railcar on the south side!
+    const hx = cx + 6;
+    const hy = fp.y + fp.h + 22;
+    ctx.fillStyle = 'rgba(32, 30, 24, 0.3)';
+    roundRect(ctx, hx - 32, hy - 8, 66, 20, 6);
+    ctx.fill();
+    ctx.fillStyle = '#a82d26';
+    roundRect(ctx, hx - 34, hy - 11, 68, 22, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#5c1814';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = '#f2e6c8';
+    roundRect(ctx, hx - 30, hy - 8, 60, 16, 4);
+    ctx.fill();
+    ctx.fillStyle = '#b4b2a8';
+    roundRect(ctx, hx - 26, hy - 6, 52, 12, 4);
+    ctx.fill();
+    ctx.fillStyle = '#7a1f1a';
+    ctx.font = '800 6.5px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('M131', hx, hy + 0.5);
+
+    // Building shadow
+    ctx.fillStyle = 'rgba(48, 46, 34, 0.28)';
+    roundRect(ctx, fp.x + shDx, fp.y + shDy, fp.w, fp.h - 8, 4);
+    ctx.fill();
+
+    // Historic ochre station walls
+    ctx.fillStyle = '#e7c676';
+    roundRect(ctx, fp.x, fp.y + 16, fp.w, fp.h - 24, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#8b682e';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Terracotta gable roof
+    ctx.fillStyle = '#b44c34';
+    roundRect(ctx, fp.x - 5, fp.y + 2, fp.w + 10, fp.h - 32, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#702b1c';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Vintage blue station name plaque
+    ctx.fillStyle = '#1f4f9c';
+    roundRect(ctx, cx - 44, fp.y + 18, 88, 16, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 8px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ZUBRNICE', cx, fp.y + 26);
+
+    // Classic mechanical semaphore arm next to station
+    const semX = fp.x + fp.w + 14;
+    const semY = fp.y + fp.h + 4;
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(semX, semY);
+    ctx.lineTo(semX, semY - 40);
+    ctx.stroke();
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(semX - 2, semY - 38, 18, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(semX + 6, semY - 38, 4, 6);
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 12, 'NÁDRAŽÍ ZUBRNICE · T3', '#b91c1c');
+    ctx.restore();
+  }
+
+  private drawZubrniceSkanzen(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const anchor = mapData.anchors.zubrnice_skanzen;
+    if (!anchor) return;
+    const fp = anchor.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Cobble & meadow farmyard with picket fence
+    ctx.fillStyle = '#d9cfb2';
+    roundRect(ctx, fp.x - 16, fp.y - 10, fp.w + 32, fp.h + 28, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#8b5f35';
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([7, 4]);
+    ctx.strokeRect(fp.x - 14, fp.y - 8, fp.w + 28, fp.h + 24);
+    ctx.setLineDash([]);
+
+    // Main half-timbered (hrázděný) farmhouse + smaller Kupecký krámek wing
+    const wings = [
+      { x: fp.x + 2, y: fp.y + 8, w: fp.w * 0.56, h: fp.h - 14, roof: '#8f6b46' },
+      { x: fp.x + fp.w * 0.62, y: fp.y + 18, w: fp.w * 0.36, h: fp.h - 24, roof: '#a85334' },
+    ];
+    for (const w of wings) {
+      ctx.fillStyle = 'rgba(42, 42, 28, 0.25)';
+      roundRect(ctx, w.x + shDx, w.y + shDy, w.w, w.h, 3);
+      ctx.fill();
+      // Limewashed wall
+      ctx.fillStyle = '#f5eedc';
+      roundRect(ctx, w.x, w.y + 14, w.w, w.h - 14, 2);
+      ctx.fill();
+      // Dark timber frame beams (hrázdění!)
+      ctx.strokeStyle = '#4e331c';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(w.x, w.y + 14, w.w, w.h - 14);
+      ctx.beginPath();
+      ctx.moveTo(w.x, w.y + 28);
+      ctx.lineTo(w.x + w.w, w.y + 28);
+      ctx.moveTo(w.x + w.w * 0.33, w.y + 14);
+      ctx.lineTo(w.x + w.w * 0.33, w.y + w.h);
+      ctx.moveTo(w.x + w.w * 0.66, w.y + 14);
+      ctx.lineTo(w.x + w.w * 0.66, w.y + w.h);
+      ctx.moveTo(w.x, w.y + 14);
+      ctx.lineTo(w.x + w.w * 0.33, w.y + 28);
+      ctx.moveTo(w.x + w.w, w.y + 14);
+      ctx.lineTo(w.x + w.w * 0.66, w.y + 28);
+      ctx.stroke();
+
+      // Steep shingle/thatched folk roof
+      ctx.fillStyle = w.roof;
+      roundRect(ctx, w.x - 4, w.y, w.w + 8, w.h - 24, 3);
+      ctx.fill();
+      ctx.strokeStyle = '#4a311a';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
+
+    // Little "Kupecký krámek" signboard
+    ctx.fillStyle = '#fdf6e2';
+    roundRect(ctx, fp.x + fp.w * 0.62 - 2, fp.y + fp.h + 2, 54, 12, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#7c4a1e';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#5c3110';
+    ctx.font = '800 6.5px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('KRÁMEK', fp.x + fp.w * 0.62 + 25, fp.y + fp.h + 8);
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 16, 'SKANZEN ZUBRNICE', '#854d0e');
+    ctx.restore();
+  }
+
+  private drawZubrniceKostel(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    shDx: number,
+    shDy: number
+  ) {
+    const anchor = mapData.anchors.zubrnice_kostel;
+    if (!anchor) return;
+    const fp = anchor.footprint;
+    const cx = fp.x + fp.w / 2;
+    ctx.save();
+
+    // Village green lawn around the baroque church
+    ctx.fillStyle = '#9ac074';
+    ctx.beginPath();
+    ctx.ellipse(cx, fp.y + fp.h * 0.55, fp.w * 0.8, fp.h * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Shadow
+    ctx.fillStyle = 'rgba(42, 46, 34, 0.28)';
+    roundRect(ctx, fp.x + 8 + shDx, fp.y + 8 + shDy, fp.w - 16, fp.h - 14, 6);
+    ctx.fill();
+
+    // Baroque pale-cream church nave
+    ctx.fillStyle = '#f6efd8';
+    roundRect(ctx, fp.x + 8, fp.y + 18, fp.w - 16, fp.h - 22, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#9c8c6c';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Terracotta church roof
+    ctx.fillStyle = '#b94e32';
+    roundRect(ctx, fp.x + 5, fp.y + 8, fp.w - 10, fp.h - 32, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#702b1a';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Rounded Baroque onion steeple cap!
+    const tx = cx;
+    const ty = fp.y + 20;
+    ctx.fillStyle = '#f2e8cf';
+    ctx.fillRect(tx - 10, ty - 14, 20, 22);
+    ctx.strokeStyle = '#8b7b5c';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(tx - 10, ty - 14, 20, 22);
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.arc(tx, ty - 20, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(tx - 4, ty - 28);
+    ctx.lineTo(tx, ty - 40);
+    ctx.lineTo(tx + 4, ty - 28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#d4a026';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty - 40);
+    ctx.lineTo(tx, ty - 47);
+    ctx.moveTo(tx - 3, ty - 44);
+    ctx.lineTo(tx + 3, ty - 44);
+    ctx.stroke();
+
+    // Leafy lime trees (lípy) framing the church green
+    const limes = [
+      { x: fp.x - 4, y: fp.y + fp.h - 4, r: 14 },
+      { x: fp.x + fp.w + 4, y: fp.y + fp.h - 6, r: 13 },
+    ];
+    for (const l of limes) {
+      ctx.fillStyle = 'rgba(38, 52, 26, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(l.x + 3, l.y + 4, l.r, l.r * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#4f863c';
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, l.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#75b254';
+      ctx.beginPath();
+      ctx.arc(l.x - 3, l.y - 4, l.r * 0.58, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    this.drawBuildingBadge(ctx, cx, fp.y - 26, 'KOSTEL SV. MAŘÍ MAGDALENY', '#7c2d12');
+    ctx.restore();
+  }
+
   private drawJidelna(
     ctx: CanvasRenderingContext2D,
     mapData: WorldMapData,
     shDx: number,
     shDy: number
   ) {
-    const fp = mapData.anchors.jidelna.footprint;
+    const anchor = mapData.anchors.jidelna;
+    if (!anchor) return;
+    const fp = anchor.footprint;
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
@@ -1750,7 +2667,9 @@ export class WorldRenderer {
     shDx: number,
     shDy: number
   ) {
-    const fp = mapData.anchors.skola2.footprint;
+    const anchor = mapData.anchors.skola2;
+    if (!anchor) return;
+    const fp = anchor.footprint;
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
@@ -1902,7 +2821,9 @@ export class WorldRenderer {
     shDx: number,
     shDy: number
   ) {
-    const fp = mapData.anchors.skolka.footprint;
+    const anchor = mapData.anchors.skolka;
+    if (!anchor) return;
+    const fp = anchor.footprint;
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
@@ -2056,6 +2977,7 @@ export class WorldRenderer {
 
   private drawJiskra(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
     const p = mapData.jiskraPitch;
+    if (!p) return;
     const cx = p.x + p.w / 2;
     const cy = p.y + p.h / 2;
     const penW = Math.round(p.w * 0.16);
@@ -2222,6 +3144,7 @@ export class WorldRenderer {
     shDy: number
   ) {
     const pos = mapData.anchors.ropik?.pos ?? mapData.ropikPos;
+    if (!pos) return;
     ctx.save();
 
     // Grassy earthen embankment around bunker
@@ -2280,6 +3203,7 @@ export class WorldRenderer {
 
   private drawPrivozPier(ctx: CanvasRenderingContext2D, mapData: WorldMapData) {
     const d = mapData.ferryDock;
+    if (!d || !mapData.anchors.privoz) return;
     ctx.save();
     // Wooden landing approach on shore
     ctx.fillStyle = '#c5b89a';
@@ -2516,34 +3440,40 @@ export class WorldRenderer {
     }
 
     // Reeds clusters along the real curved south bank (skip ferry pier opening)
-    for (let x = 260; x < mapData.width - 40; x += 92) {
-      if (Math.abs(x - mapData.ferryDock.x) < 55) continue;
-      const sy = getLabeShoreY(mapData, x);
-      if (sy < 12 || sy > mapData.height - 20) continue;
-      const sway = Math.sin(time * 2.1 + x * 0.04) * 2.5;
-      ctx.strokeStyle = '#5c8241';
-      ctx.lineWidth = 2;
-      for (let k = -1; k <= 1; k++) {
+    const isVelkeBrezno = !mapData.zoneId || mapData.zoneId === 'velke_brezno';
+    if (isVelkeBrezno && mapData.ferryDock && mapData.anchors.privoz) {
+      for (let x = 260; x < mapData.width - 40; x += 92) {
+        if (Math.abs(x - mapData.ferryDock.x) < 55) continue;
+        const sy = getLabeShoreY(mapData, x);
+        if (sy < 12 || sy > mapData.height - 20) continue;
+        const sway = Math.sin(time * 2.1 + x * 0.04) * 2.5;
+        ctx.strokeStyle = '#5c8241';
+        ctx.lineWidth = 2;
+        for (let k = -1; k <= 1; k++) {
+          ctx.beginPath();
+          ctx.moveTo(x + k * 5, sy + 4);
+          ctx.lineTo(x + k * 6 + sway, sy - 9 - Math.abs(k) * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#6f4e2e';
         ctx.beginPath();
-        ctx.moveTo(x + k * 5, sy + 4);
-        ctx.lineTo(x + k * 6 + sway, sy - 9 - Math.abs(k) * 2);
-        ctx.stroke();
+        ctx.ellipse(x + sway, sy - 9, 2, 4.5, 0.1, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.fillStyle = '#6f4e2e';
-      ctx.beginPath();
-      ctx.ellipse(x + sway, sy - 9, 2, 4.5, 0.1, 0, Math.PI * 2);
-      ctx.fill();
+      // Repaint wooden piers over shoreline edge so they extend cleanly into water
+      this.drawPrivozPier(ctx, mapData);
+    } else if (mapData.anchors.povrly_privoz) {
+      this.drawPovrlyPrivoz(ctx, mapData);
     }
-
-    // Repaint wooden piers over shoreline edge so they extend cleanly into water
-    this.drawPrivozPier(ctx, mapData);
 
     // Subtle river name lettering angled along the diagonal centerline
     ctx.fillStyle = 'rgba(235, 248, 255, 0.62)';
     ctx.font = 'italic 700 24px "Fraunces", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const lx of [920, 2060]) {
+    const labelXs = isVelkeBrezno ? [920, 2060] : [Math.round(mapData.width * 0.45)];
+    for (const lx of labelXs) {
+      if (lx < 80 || lx > mapData.width - 80) continue;
       const ly = (getLabeNorthY(mapData, lx) + getLabeShoreY(mapData, lx)) * 0.5;
       if (ly < 24 || ly > mapData.height - 24) continue;
       const localAngle = Math.atan2(
@@ -2574,32 +3504,53 @@ export class WorldRenderer {
     const shDx = Math.cos(tInfo.shadowAngle) * tInfo.shadowLen;
     const shDy = Math.sin(tInfo.shadowAngle) * tInfo.shadowLen;
 
-    // 1. Waving flags on municipal hall, school, chateau & Řopík bunker
-    const uradFp = mapData.anchors.urad.footprint;
-    drawFlag(ctx, uradFp.x + 12, uradFp.y + 18, time, 'czech', 42);
-    drawFlag(ctx, uradFp.x + uradFp.w - 12, uradFp.y + 18, time + 0.8, 'village', 40);
-    const skola1Fp = mapData.anchors.skola1.footprint;
-    drawFlag(ctx, skola1Fp.x - 6, skola1Fp.y + skola1Fp.h + 10, time + 1.1, 'czech', 36);
+    // 1. Waving flags on municipal hall, school, chateau & Řopík bunker (guarded per zone)
+    if (mapData.anchors.urad) {
+      const uradFp = mapData.anchors.urad.footprint;
+      drawFlag(ctx, uradFp.x + 12, uradFp.y + 18, time, 'czech', 42);
+      drawFlag(ctx, uradFp.x + uradFp.w - 12, uradFp.y + 18, time + 0.8, 'village', 40);
+    }
+    if (mapData.anchors.skola1) {
+      const skola1Fp = mapData.anchors.skola1.footprint;
+      drawFlag(ctx, skola1Fp.x - 6, skola1Fp.y + skola1Fp.h + 10, time + 1.1, 'czech', 36);
+    }
     const ropikPos = mapData.anchors.ropik?.pos ?? mapData.ropikPos;
-    drawFlag(ctx, ropikPos.x + 2, ropikPos.y - 12, time + 1.4, 'czech', 34);
-    const zFp = mapData.anchors.zamek.footprint;
-    drawFlag(ctx, zFp.x + 18, zFp.y + zFp.h - 28, time + 0.4, 'pennant', 28);
+    if (ropikPos) {
+      drawFlag(ctx, ropikPos.x + 2, ropikPos.y - 12, time + 1.4, 'czech', 34);
+    }
+    if (mapData.anchors.zamek) {
+      const zFp = mapData.anchors.zamek.footprint;
+      drawFlag(ctx, zFp.x + 18, zFp.y + zFp.h - 28, time + 0.4, 'pennant', 28);
+    }
 
-    // 2. Gentle summer steam/smoke puffs from brewery chimney & cottage
-    this.drawSmokePuff(
-      ctx,
-      mapData.anchors.pivovar.footprint.x + mapData.anchors.pivovar.footprint.w - 26,
-      mapData.anchors.pivovar.footprint.y + 14,
-      time,
-      1.1
-    );
-    this.drawSmokePuff(
-      ctx,
-      mapData.anchors.babicka.footprint.x + 28,
-      mapData.anchors.babicka.footprint.y + 12,
-      time + 2.3,
-      0.55
-    );
+    // 2. Gentle summer steam/smoke puffs from brewery chimney & cottage (guarded)
+    if (mapData.anchors.pivovar) {
+      this.drawSmokePuff(
+        ctx,
+        mapData.anchors.pivovar.footprint.x + mapData.anchors.pivovar.footprint.w - 26,
+        mapData.anchors.pivovar.footprint.y + 14,
+        time,
+        1.1
+      );
+    }
+    if (mapData.anchors.babicka) {
+      this.drawSmokePuff(
+        ctx,
+        mapData.anchors.babicka.footprint.x + 28,
+        mapData.anchors.babicka.footprint.y + 12,
+        time + 2.3,
+        0.55
+      );
+    }
+    if (mapData.anchors.zubrnice_skanzen) {
+      this.drawSmokePuff(
+        ctx,
+        mapData.anchors.zubrnice_skanzen.footprint.x + 28,
+        mapData.anchors.zubrnice_skanzen.footprint.y + 8,
+        time + 1.2,
+        0.65
+      );
+    }
 
     // 3. Trees from mapData.trees gently swaying in summer breeze
     const pad = 60;
@@ -2680,6 +3631,26 @@ export class WorldRenderer {
       this.drawTouristSignpost(ctx, sp.x, sp.y, sp.text, sp.sub);
     }
 
+    // 5b. Animated Golden-Hour Lighting (warm windows, street lamp pools, festoon lights at Zámek)
+    if (timeOfDay === 'odpoledne' || timeOfDay === 'zlata') {
+      this.drawGoldenHourLights(ctx, mapData, timeOfDay, time, camX, camY, viewW, viewH);
+    }
+
+    // 5c. Animated Zone Portal Signposts so exits are unmistakable!
+    if (mapData.portals && mapData.portals.length > 0) {
+      for (const portal of mapData.portals) {
+        if (
+          portal.pos.x < camX - 180 ||
+          portal.pos.x > camX + viewW + 180 ||
+          portal.pos.y < camY - 180 ||
+          portal.pos.y > camY + viewH + 180
+        ) {
+          continue;
+        }
+        this.drawPortalSignpost(ctx, portal.pos.x, portal.pos.y, portal.icon, portal.label, portal.sublabel, time);
+      }
+    }
+
     // 6. Subtle dynamic time-of-day atmospheric tint + warm soft vignette
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2704,6 +3675,208 @@ export class WorldRenderer {
     );
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, dprW, dprH);
+    ctx.restore();
+  }
+
+  private drawPortalSignpost(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    icon: string,
+    label: string,
+    sublabel: string,
+    time: number
+  ) {
+    ctx.save();
+    const pulse = 0.5 + 0.5 * Math.sin(time * 3.1 + x * 0.02);
+
+    // Pulsing soft golden ground halo
+    const haloR = 34 + pulse * 14;
+    const halo = ctx.createRadialGradient(x, y, 4, x, y, haloR);
+    halo.addColorStop(0, `rgba(255, 214, 88, ${0.46 + pulse * 0.16})`);
+    halo.addColorStop(0.6, `rgba(245, 178, 42, ${0.18 + pulse * 0.08})`);
+    halo.addColorStop(1, 'rgba(245, 178, 42, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 6, haloR, haloR * 0.62, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp outer animated ring
+    ctx.strokeStyle = `rgba(234, 179, 8, ${0.65 + pulse * 0.25})`;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.ellipse(x, y + 6, 28 + pulse * 5, 17 + pulse * 3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Charming golden-rimmed archway posts
+    ctx.fillStyle = '#5c3c1e';
+    ctx.fillRect(x - 20, y - 34, 5, 40);
+    ctx.fillRect(x + 15, y - 34, 5, 40);
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x, y - 34, 20, Math.PI, Math.PI * 2);
+    ctx.stroke();
+
+    // Hanging wooden directional plaque with icon, label & sublabel
+    const bob = Math.sin(time * 2.6 + x * 0.03) * 2.4;
+    const py = y - 50 + bob;
+    ctx.font = '800 11.5px "Plus Jakarta Sans", sans-serif';
+    const tw1 = ctx.measureText(`${icon} ${label}`).width;
+    ctx.font = '600 9px "Plus Jakarta Sans", sans-serif';
+    const tw2 = ctx.measureText(sublabel).width;
+    const pw = Math.max(tw1, tw2) + 22;
+    const ph = 34;
+
+    ctx.fillStyle = 'rgba(38, 28, 12, 0.26)';
+    roundRect(ctx, x - pw / 2 + 2, py - ph / 2 + 3, pw, ph, 10);
+    ctx.fill();
+
+    const pGrad = ctx.createLinearGradient(0, py - ph / 2, 0, py + ph / 2);
+    pGrad.addColorStop(0, '#fff9e6');
+    pGrad.addColorStop(1, '#f7e5b4');
+    ctx.fillStyle = pGrad;
+    roundRect(ctx, x - pw / 2, py - ph / 2, pw, ph, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#b47412';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#2d200c';
+    ctx.font = '800 11.5px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${icon} ${label}`, x, py - 5.5);
+
+    ctx.fillStyle = '#6c4f1d';
+    ctx.font = '600 9px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(sublabel, x, py + 7.5);
+    ctx.restore();
+  }
+
+  private drawGoldenHourLights(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    timeOfDay: TimeOfDay,
+    time: number,
+    camX: number,
+    camY: number,
+    viewW: number,
+    viewH: number
+  ) {
+    const isGolden = timeOfDay === 'zlata';
+    const intensity = isGolden ? 1.0 : 0.48;
+    ctx.save();
+
+    // 1. Warm amber glowing windows on visible buildings near landmarks/center
+    const pad = 80;
+    for (const b of mapData.buildings) {
+      if (b.points.length < 3) continue;
+      const bounds = getPolygonBounds(b.points);
+      if (
+        bounds.cx < camX - pad ||
+        bounds.cx > camX + viewW + pad ||
+        bounds.cy < camY - pad ||
+        bounds.cy > camY + viewH + pad
+      ) {
+        continue;
+      }
+      if (bounds.w < 14 && bounds.h < 14) continue;
+      if (hash2(bounds.cx, bounds.cy) < 0.35) continue;
+      const flicker = 0.85 + 0.15 * Math.sin(time * 2.2 + bounds.cx * 0.07);
+      const glow = ctx.createRadialGradient(bounds.cx, bounds.cy + 4, 1, bounds.cx, bounds.cy + 4, 14);
+      glow.addColorStop(0, `rgba(255, 208, 96, ${0.42 * intensity * flicker})`);
+      glow.addColorStop(1, 'rgba(255, 190, 64, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(bounds.cx, bounds.cy + 4, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = `rgba(255, 228, 128, ${0.88 * intensity * flicker})`;
+      ctx.fillRect(bounds.cx - 3.5, bounds.cy + 2, 3, 3.5);
+      if (bounds.w > 22) {
+        ctx.fillRect(bounds.cx + 2, bounds.cy + 2, 3, 3.5);
+      }
+    }
+
+    // 2. Soft golden radial light pools under street lamps spaced along main roads
+    ctx.globalCompositeOperation = 'lighter';
+    for (const r of mapData.roads) {
+      if (r.kind !== 'main' || r.points.length < 2) continue;
+      let acc = 110;
+      for (let i = 1; i < r.points.length; i++) {
+        const a = r.points[i - 1];
+        const b = r.points[i];
+        const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+        if (segLen < 1) continue;
+        while (acc <= segLen) {
+          const t = acc / segLen;
+          const lx = a.x + (b.x - a.x) * t;
+          const ly = a.y + (b.y - a.y) * t;
+          if (
+            lx >= camX - 90 &&
+            lx <= camX + viewW + 90 &&
+            ly >= camY - 90 &&
+            ly <= camY + viewH + 90
+          ) {
+            const rad = isGolden ? 64 : 44;
+            const g = ctx.createRadialGradient(lx, ly, 2, lx, ly, rad);
+            g.addColorStop(0, `rgba(255, 220, 125, ${0.24 * intensity})`);
+            g.addColorStop(0.5, `rgba(255, 190, 88, ${0.1 * intensity})`);
+            g.addColorStop(1, 'rgba(255, 175, 65, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(lx, ly, rad, 0, Math.PI * 2);
+            ctx.fill();
+            // Tiny warm bulb core
+            ctx.fillStyle = `rgba(255, 245, 196, ${0.82 * intensity})`;
+            ctx.beginPath();
+            ctx.arc(lx, ly, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          acc += 240;
+        }
+        acc -= segLen;
+      }
+    }
+
+    // 3. Warm twinkling festoon string lights around Státní zámek Velké Březno!
+    if (mapData.anchors.zamek) {
+      const fp = mapData.anchors.zamek.footprint;
+      const festoonPts: Vec2[] = [];
+      for (let x = fp.x - 14; x <= fp.x + fp.w + 20; x += 22) {
+        festoonPts.push({ x, y: fp.y + fp.h + 32 });
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = `rgba(92, 68, 34, ${0.55 * intensity})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      festoonPts.forEach((p, idx) => {
+        if (idx === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y + (idx % 2 === 1 ? 4 : 0));
+      });
+      ctx.stroke();
+
+      ctx.globalCompositeOperation = 'lighter';
+      festoonPts.forEach((p, idx) => {
+        const tw = 0.65 + 0.35 * Math.sin(time * 4.2 + idx * 1.3);
+        const by = p.y + (idx % 2 === 1 ? 4 : 0);
+        const fg = ctx.createRadialGradient(p.x, by, 1, p.x, by, 16);
+        fg.addColorStop(0, `rgba(255, 224, 128, ${0.65 * intensity * tw})`);
+        fg.addColorStop(1, 'rgba(255, 190, 72, 0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(p.x, by, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 248, 210, ${0.95 * intensity * tw})`;
+        ctx.beginPath();
+        ctx.arc(p.x, by, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
     ctx.restore();
   }
 

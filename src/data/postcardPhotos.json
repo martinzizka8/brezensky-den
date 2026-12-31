@@ -1,0 +1,38 @@
+{
+  "zamek": {
+    "file": "postcards/zamek.jpg",
+    "credit": "Foto: Wikimedia Commons · Velké Březno (nový zámek)"
+  },
+  "pivovar": {
+    "file": "postcards/pivovar.jpg",
+    "credit": "Foto: Wikimedia Commons · Pivovar Velké Březno"
+  },
+  "nadrazi": {
+    "file": "postcards/nadrazi.jpg",
+    "credit": "Foto: Wikimedia Commons · Železniční trať Velké Březno – Lovečkovice – Verneřice/Úštěk"
+  },
+  "ropik": {
+    "file": "postcards/ropik.jpg",
+    "credit": "Foto: Wikimedia Commons · Velké Březno"
+  },
+  "valtirov_hrobka": {
+    "file": "postcards/valtirov_hrobka.jpg",
+    "credit": "Foto: Wikimedia Commons · Kostel svatého Václava (Valtířov)"
+  },
+  "povrly_kozivrch": {
+    "file": "postcards/povrly_kozivrch.jpg",
+    "credit": "Foto: Wikimedia Commons · Kozí vrch (České středohoří)"
+  },
+  "povrly_nestedice": {
+    "file": "postcards/povrly_nestedice.jpg",
+    "credit": "Foto: Wikimedia Commons · Povrly"
+  },
+  "zubrnice_skanzen": {
+    "file": "postcards/zubrnice_skanzen.jpg",
+    "credit": "Foto: Wikimedia Commons · Muzeum v přírodě Zubrnice"
+  },
+  "zubrnice_nadrazi": {
+    "file": "postcards/zubrnice_nadrazi.jpg",
+    "credit": "Foto: Wikimedia Commons · Železniční muzeum Zubrnice"
+  }
+}

@@ -1,5 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import type { GameState, LandmarkId, QuestId, QuestStatus, WorldMapData } from '../types/game';
+import type {
+  GameState,
+  LandmarkId,
+  QuestId,
+  QuestStatus,
+  WorldMapData,
+  ZoneId,
+} from '../types/game';
 import {
   COLLECTIBLES,
   ITEMS,
@@ -8,8 +15,9 @@ import {
   QUESTS,
   QUEST_ORDER,
 } from '../data/worldContent';
+import { ZONES, ZONE_ORDER, getZoneForLandmark, getZoneMap } from '../data/zoneMaps';
 
-export type JournalTab = 'map' | 'quests' | 'postcards' | 'bag';
+export type JournalTab = 'map' | 'quests' | 'postcards' | 'passport' | 'bag';
 
 interface MapAndJournalModalProps {
   mapData: WorldMapData;
@@ -17,6 +25,7 @@ interface MapAndJournalModalProps {
   initialTab: JournalTab;
   onClose: () => void;
   onFastTravel: (landmarkId: LandmarkId) => void;
+  onTravelZone?: (zoneId: ZoneId) => void;
   onPinQuest: (questId: QuestId) => void;
 }
 
@@ -44,7 +53,10 @@ function filterMapWater(polys: WorldMapData['riverPolygons']) {
   return polys.filter((poly) => {
     if (poly.id === 'labe-real' || poly.id === 'labe-north-bank') return true;
     if (poly.points.length < 3) return false;
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
     for (const p of poly.points) {
       if (p.x < minX) minX = p.x;
       if (p.x > maxX) maxX = p.x;
@@ -55,51 +67,92 @@ function filterMapWater(polys: WorldMapData['riverPolygons']) {
   });
 }
 
+function formatRecordTime(ms: number): string {
+  return `${(ms / 1000).toFixed(2).replace('.', ',')} s`;
+}
+
 export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
-  mapData,
   gameState,
   initialTab,
   onClose,
   onFastTravel,
+  onTravelZone,
   onPinQuest,
 }) => {
   const [tab, setTab] = useState<JournalTab>(initialTab);
-  const [selectedLandmark, setSelectedLandmark] = useState<LandmarkId>(
-    gameState.activeQuestId ? QUESTS[gameState.activeQuestId].landmarkId : 'babicka',
-  );
-
-  const landmarkIds = useMemo(() => Object.keys(mapData.anchors) as LandmarkId[], [mapData.anchors]);
-  const mapWater = useMemo(() => filterMapWater(mapData.riverPolygons), [mapData.riverPolygons]);
-  const selectedLmDef = LANDMARKS[selectedLandmark];
-  const selectedLmDiscovered = gameState.discoveredLandmarks.includes(selectedLandmark);
+  const [inspectedZone, setInspectedZone] = useState<ZoneId>(gameState.currentZone);
+  const [failedPhotos, setFailedPhotos] = useState<Record<string, boolean>>({});
 
   const activeTargetId = useMemo<LandmarkId | null>(() => {
     if (!gameState.activeQuestId) return null;
     const q = QUESTS[gameState.activeQuestId];
     const qs = gameState.quests[gameState.activeQuestId];
-    if (qs.status === 'completed') return null;
+    if (!q || !qs || qs.status === 'completed') return null;
     if (qs.status === 'ready') return q.landmarkId;
     return q.targetLandmarkId ?? q.landmarkId;
   }, [gameState.activeQuestId, gameState.quests]);
 
+  const initialLandmark = useMemo<LandmarkId>(() => {
+    if (activeTargetId && getZoneForLandmark(activeTargetId) === gameState.currentZone) {
+      return activeTargetId;
+    }
+    return ZONES[gameState.currentZone].spawnAnchor;
+  }, [activeTargetId, gameState.currentZone]);
+
+  const [selectedLandmark, setSelectedLandmark] = useState<LandmarkId>(initialLandmark);
+
+  const inspectedMapData = useMemo(() => getZoneMap(inspectedZone), [inspectedZone]);
+  const landmarkIds = useMemo(
+    () => Object.keys(inspectedMapData.anchors) as LandmarkId[],
+    [inspectedMapData.anchors],
+  );
+  const mapWater = useMemo(
+    () => filterMapWater(inspectedMapData.riverPolygons),
+    [inspectedMapData.riverPolygons],
+  );
+
+  const handleSelectZone = (zoneId: ZoneId) => {
+    setInspectedZone(zoneId);
+    if (activeTargetId && getZoneForLandmark(activeTargetId) === zoneId) {
+      setSelectedLandmark(activeTargetId);
+      return;
+    }
+    const zoneMap = getZoneMap(zoneId);
+    const firstLm =
+      zoneMap.anchors[ZONES[zoneId].spawnAnchor]
+        ? ZONES[zoneId].spawnAnchor
+        : ((Object.keys(zoneMap.anchors)[0] as LandmarkId | undefined) ?? 'babicka');
+    setSelectedLandmark(firstLm);
+  };
+
+  const selectedLmDef = LANDMARKS[selectedLandmark] ?? LANDMARKS.babicka;
+  const selectedLmDiscovered = gameState.discoveredLandmarks.includes(selectedLandmark);
+  const selectedLmAnchorExists = Boolean(inspectedMapData.anchors[selectedLandmark]);
+
   const postcardList = useMemo(() => Object.values(POSTCARDS), []);
-  const completedQuests = QUEST_ORDER.filter((id) => gameState.quests[id].status === 'completed').length;
+  const completedQuests = QUEST_ORDER.filter(
+    (id) => gameState.quests[id]?.status === 'completed',
+  ).length;
   const sortedQuestOrder = useMemo(
     () =>
-      [...QUEST_ORDER].sort(
-        (a, b) =>
-          QUEST_STATUS_PRIORITY[gameState.quests[a].status] -
-          QUEST_STATUS_PRIORITY[gameState.quests[b].status],
-      ),
+      [...QUEST_ORDER].sort((a, b) => {
+        const diff =
+          QUEST_STATUS_PRIORITY[gameState.quests[a]?.status ?? 'available'] -
+          QUEST_STATUS_PRIORITY[gameState.quests[b]?.status ?? 'available'];
+        if (diff !== 0) return diff;
+        return QUEST_ORDER.indexOf(a) - QUEST_ORDER.indexOf(b);
+      }),
     [gameState.quests],
   );
+
+  const totalVisited = gameState.visitedZones.length;
 
   return (
     <div
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Mapa a deník Velkého Března"
+      aria-label="Mapa a deník Velkobřezenska"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -109,11 +162,12 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
           <div>
             <h2 className="modal-title">
               <span>📓</span>
-              <span>Průvodce Velkým Březnem</span>
+              <span>Průvodce Velkobřezenskem</span>
             </h2>
             <p className="modal-subtitle">
-              Skutečná mapa obce z OpenStreetMap • {completedQuests} / {QUEST_ORDER.length} úkolů •{' '}
-              {gameState.unlockedPostcards.length} / {postcardList.length} pohlednic
+              Skutečné mapy z OpenStreetMap • {totalVisited}/{ZONE_ORDER.length} obcí •{' '}
+              {completedQuests}/{QUEST_ORDER.length} úkolů • {gameState.unlockedPostcards.length}/
+              {postcardList.length} pohlednic
             </p>
           </div>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Zavřít">
@@ -140,7 +194,9 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
             onClick={() => setTab('quests')}
           >
             <span>🧭</span>
-            <span>Úkoly ({completedQuests}/{QUEST_ORDER.length})</span>
+            <span>
+              Úkoly ({completedQuests}/{QUEST_ORDER.length})
+            </span>
           </button>
           <button
             type="button"
@@ -150,7 +206,19 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
             onClick={() => setTab('postcards')}
           >
             <span>📮</span>
-            <span>Pohlednice ({gameState.unlockedPostcards.length}/{postcardList.length})</span>
+            <span>
+              Pohlednice ({gameState.unlockedPostcards.length}/{postcardList.length})
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'passport'}
+            className={`journal-tab ${tab === 'passport' ? 'active' : ''}`}
+            onClick={() => setTab('passport')}
+          >
+            <span>🏆</span>
+            <span>Pas &amp; Rekordy</span>
           </button>
           <button
             type="button"
@@ -166,198 +234,275 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
 
         <div className="modal-body">
           {tab === 'map' && (
-            <div className="map-layout">
-              <div className="big-map-frame">
-                <svg
-                  className="big-map-svg"
-                  viewBox={`0 0 ${mapData.width} ${mapData.height}`}
-                  role="img"
-                  aria-label="Interaktivní mapa Velkého Března"
-                >
-                  <rect width={mapData.width} height={mapData.height} fill="#dce8cf" />
-                  {mapData.parkPolygons.map((poly) => (
-                    <polygon
-                      key={poly.id}
-                      points={pointsToString(poly.points)}
-                      fill={
-                        poly.kind === 'forest'
-                          ? '#91bb95'
-                          : poly.kind === 'pitch'
-                            ? '#8cc78a'
-                            : '#b8d9a8'
-                      }
-                      opacity="0.9"
-                    />
-                  ))}
-                  {mapWater.map((poly) => (
-                    <polygon
-                      key={poly.id}
-                      points={pointsToString(poly.points)}
-                      fill="#4ba0c8"
-                    />
-                  ))}
-                  {mapData.roads.map((road) => (
-                    <polyline
-                      key={road.id}
-                      points={pointsToString(road.points)}
-                      fill="none"
-                      stroke={
-                        road.kind === 'main'
-                          ? '#e6bf7e'
-                          : road.kind === 'cycleway'
-                            ? '#8cb989'
-                            : '#fbf6ec'
-                      }
-                      strokeWidth={
-                        road.kind === 'main' ? 28 : road.kind === 'local' ? 14 : 7
-                      }
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  ))}
-                  {mapData.rails.map((rail) => (
-                    <polyline
-                      key={rail.id}
-                      points={pointsToString(rail.points)}
-                      fill="none"
-                      stroke="#635b52"
-                      strokeWidth="10"
-                      strokeDasharray="24 14"
-                    />
-                  ))}
-                  {mapData.buildings.map((b) => (
-                    <polygon
-                      key={b.id}
-                      points={pointsToString(b.points)}
-                      fill="#d6c5ad"
-                      stroke="#a9947b"
-                      strokeWidth="3"
-                    />
-                  ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="map-zone-pills" role="group" aria-label="Výběr obce na mapě">
+                {ZONE_ORDER.map((zId) => {
+                  const z = ZONES[zId];
+                  const isSel = inspectedZone === zId;
+                  const isHere = gameState.currentZone === zId;
+                  const visited = gameState.visitedZones.includes(zId);
+                  return (
+                    <button
+                      key={zId}
+                      type="button"
+                      className={`map-zone-pill ${isSel ? 'active' : ''}`}
+                      onClick={() => handleSelectZone(zId)}
+                    >
+                      <span aria-hidden="true">{z.icon}</span>
+                      <span>{z.name}</span>
+                      {isHere && <span className="map-zone-here">tady</span>}
+                      {!visited && <span className="hud-zone-dot" aria-label="Nenavštíveno" />}
+                    </button>
+                  );
+                })}
+              </div>
 
-                  {/* Landmarks */}
-                  {landmarkIds.map((lmId) => {
-                    const anchor = mapData.anchors[lmId];
-                    const def = LANDMARKS[lmId];
-                    const isDiscovered = gameState.discoveredLandmarks.includes(lmId);
-                    const isSelected = selectedLandmark === lmId;
-                    const isTarget = activeTargetId === lmId;
-                    return (
-                      <g
-                        key={lmId}
-                        style={{ cursor: 'pointer' }}
-                        onClick={() => setSelectedLandmark(lmId)}
-                      >
-                        {isTarget && (
+              <div className="map-layout">
+                <div className="big-map-frame">
+                  <svg
+                    className="big-map-svg"
+                    viewBox={`0 0 ${inspectedMapData.width} ${inspectedMapData.height}`}
+                    role="img"
+                    aria-label={`Interaktivní mapa: ${ZONES[inspectedZone].name}`}
+                  >
+                    <rect
+                      width={inspectedMapData.width}
+                      height={inspectedMapData.height}
+                      fill="#dce8cf"
+                    />
+                    {inspectedMapData.parkPolygons.map((poly) => (
+                      <polygon
+                        key={poly.id}
+                        points={pointsToString(poly.points)}
+                        fill={
+                          poly.kind === 'forest'
+                            ? '#91bb95'
+                            : poly.kind === 'pitch'
+                              ? '#8cc78a'
+                              : '#b8d9a8'
+                        }
+                        opacity="0.9"
+                      />
+                    ))}
+                    {mapWater.map((poly) => (
+                      <polygon
+                        key={poly.id}
+                        points={pointsToString(poly.points)}
+                        fill="#4ba0c8"
+                      />
+                    ))}
+                    {inspectedMapData.roads.map((road) => (
+                      <polyline
+                        key={road.id}
+                        points={pointsToString(road.points)}
+                        fill="none"
+                        stroke={
+                          road.kind === 'main'
+                            ? '#e6bf7e'
+                            : road.kind === 'cycleway'
+                              ? '#8cb989'
+                              : '#fbf6ec'
+                        }
+                        strokeWidth={road.kind === 'main' ? 28 : road.kind === 'local' ? 14 : 7}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    ))}
+                    {inspectedMapData.rails.map((rail) => (
+                      <polyline
+                        key={rail.id}
+                        points={pointsToString(rail.points)}
+                        fill="none"
+                        stroke="#635b52"
+                        strokeWidth="10"
+                        strokeDasharray="24 14"
+                      />
+                    ))}
+                    {inspectedMapData.buildings.map((b) => (
+                      <polygon
+                        key={b.id}
+                        points={pointsToString(b.points)}
+                        fill="#d6c5ad"
+                        stroke="#a9947b"
+                        strokeWidth="3"
+                      />
+                    ))}
+
+                    {/* Landmarks */}
+                    {landmarkIds.map((lmId) => {
+                      const anchor = inspectedMapData.anchors[lmId];
+                      if (!anchor) return null;
+                      const def = LANDMARKS[lmId];
+                      const isDiscovered = gameState.discoveredLandmarks.includes(lmId);
+                      const isSelected = selectedLandmark === lmId;
+                      const isTarget = activeTargetId === lmId;
+                      return (
+                        <g
+                          key={lmId}
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => setSelectedLandmark(lmId)}
+                        >
+                          {isTarget && (
+                            <circle
+                              cx={anchor.pos.x}
+                              cy={anchor.pos.y}
+                              r={95}
+                              fill="#f59e0b"
+                              opacity="0.32"
+                            />
+                          )}
                           <circle
                             cx={anchor.pos.x}
                             cy={anchor.pos.y}
-                            r={95}
-                            fill="#f59e0b"
-                            opacity="0.32"
+                            r={isSelected ? 64 : 50}
+                            fill={isSelected ? '#1f4e79' : isDiscovered ? def.color : '#8b7f70'}
+                            stroke="#fffdf7"
+                            strokeWidth={14}
                           />
-                        )}
-                        <circle
-                          cx={anchor.pos.x}
-                          cy={anchor.pos.y}
-                          r={isSelected ? 64 : 50}
-                          fill={isSelected ? '#1f4e79' : isDiscovered ? def.color : '#8b7f70'}
-                          stroke="#fffdf7"
-                          strokeWidth={14}
-                        />
-                        <text
-                          x={anchor.pos.x}
-                          y={anchor.pos.y + 18}
-                          textAnchor="middle"
-                          fontSize="54"
-                        >
-                          {isDiscovered ? def.icon : '?'}
-                        </text>
-                        <rect
-                          x={anchor.pos.x - 125}
-                          y={anchor.pos.y + 62}
-                          width={250}
-                          height={44}
-                          rx={14}
-                          fill="rgba(253,248,238,0.92)"
-                          stroke="rgba(36,28,21,0.16)"
-                          strokeWidth={4}
-                        />
-                        <text
-                          x={anchor.pos.x}
-                          y={anchor.pos.y + 92}
-                          textAnchor="middle"
-                          fontSize="28"
-                          fontWeight="800"
-                          fill="#241c15"
-                          fontFamily="Plus Jakarta Sans, sans-serif"
-                        >
-                          {def.shortName}
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  {/* Player marker */}
-                  <g transform={`translate(${gameState.playerPos.x}, ${gameState.playerPos.y})`}>
-                    <circle r={44} fill="#b5452e" stroke="#fffdf7" strokeWidth={12} />
-                    <circle r={14} fill="#fffdf7" />
-                  </g>
-                </svg>
-              </div>
-
-              <div className="map-landmark-panel">
-                <div>
-                  <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--enamel)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                    {selectedLmDiscovered ? 'Objevené místo' : 'Zatím neprozkoumáno'}
-                  </div>
-                  <h3 style={{ margin: '4px 0 2px', fontFamily: 'var(--font-display)', fontSize: 20 }}>
-                    {selectedLmDef.icon} {selectedLmDef.name}
-                  </h3>
-                  <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 8 }}>
-                    {selectedLmDef.address}
-                  </div>
-                  <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.45, color: 'var(--ink-soft)' }}>
-                    {selectedLmDiscovered
-                      ? selectedLmDef.description
-                      : 'Dojeďte na toto místo pěšky nebo na kole, abyste ho objevili a odemkli rychlý přesun.'}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  className={selectedLmDiscovered ? 'btn-enamel' : 'btn-ghost'}
-                  disabled={!selectedLmDiscovered}
-                  onClick={() => onFastTravel(selectedLandmark)}
-                >
-                  <span>{selectedLmDiscovered ? '🚲' : '🔒'}</span>
-                  <span>
-                    {selectedLmDiscovered ? 'Rychlý přesun sem' : 'Nejdřív objevte pěšky'}
-                  </span>
-                </button>
-
-                <div style={{ borderTop: '1px solid rgba(36,28,21,0.1)', paddingTop: 10 }}>
-                  <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink-muted)', marginBottom: 6 }}>
-                    Místa v obci ({gameState.discoveredLandmarks.length}/{landmarkIds.length})
-                  </div>
-                  <div className="landmark-quick-list">
-                    {landmarkIds.map((lmId) => {
-                      const def = LANDMARKS[lmId];
-                      const disc = gameState.discoveredLandmarks.includes(lmId);
-                      return (
-                        <button
-                          key={lmId}
-                          type="button"
-                          className={`landmark-quick-item ${selectedLandmark === lmId ? 'selected' : ''} ${!disc ? 'undiscovered' : ''}`}
-                          onClick={() => setSelectedLandmark(lmId)}
-                        >
-                          <span>
-                            {disc ? def.icon : '❔'} {def.shortName}
-                          </span>
-                          {activeTargetId === lmId && <span title="Cíl aktivního úkolu">⭐</span>}
-                        </button>
+                          <text
+                            x={anchor.pos.x}
+                            y={anchor.pos.y + 18}
+                            textAnchor="middle"
+                            fontSize="54"
+                          >
+                            {isDiscovered ? def.icon : '?'}
+                          </text>
+                          <rect
+                            x={anchor.pos.x - 130}
+                            y={anchor.pos.y + 62}
+                            width={260}
+                            height={44}
+                            rx={14}
+                            fill="rgba(253,248,238,0.92)"
+                            stroke="rgba(36,28,21,0.16)"
+                            strokeWidth={4}
+                          />
+                          <text
+                            x={anchor.pos.x}
+                            y={anchor.pos.y + 92}
+                            textAnchor="middle"
+                            fontSize="26"
+                            fontWeight="800"
+                            fill="#241c15"
+                            fontFamily="Plus Jakarta Sans, sans-serif"
+                          >
+                            {def.shortName}
+                          </text>
+                        </g>
                       );
                     })}
+
+                    {/* Player marker only on current zone */}
+                    {inspectedZone === gameState.currentZone && (
+                      <g transform={`translate(${gameState.playerPos.x}, ${gameState.playerPos.y})`}>
+                        <circle r={44} fill="#b5452e" stroke="#fffdf7" strokeWidth={12} />
+                        <circle r={14} fill="#fffdf7" />
+                      </g>
+                    )}
+                  </svg>
+                </div>
+
+                <div className="map-landmark-panel">
+                  <div>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 800,
+                        color: 'var(--enamel)',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.06em',
+                      }}
+                    >
+                      {ZONES[inspectedZone].icon} {ZONES[inspectedZone].name} •{' '}
+                      {selectedLmDiscovered ? 'Objeveno' : 'Zatím neprozkoumáno'}
+                    </div>
+                    <h3
+                      style={{
+                        margin: '4px 0 2px',
+                        fontFamily: 'var(--font-display)',
+                        fontSize: 20,
+                      }}
+                    >
+                      {selectedLmDef.icon} {selectedLmDef.name}
+                    </h3>
+                    <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 8 }}>
+                      {selectedLmDef.address}
+                    </div>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: 12.5,
+                        lineHeight: 1.45,
+                        color: 'var(--ink-soft)',
+                      }}
+                    >
+                      {selectedLmDiscovered
+                        ? selectedLmDef.description
+                        : 'Vyrazte sem pěšky, na kole, přívozem nebo Hurvínkem, abyste místo objevili a odemkli rychlý přesun.'}
+                    </p>
+                  </div>
+
+                  {selectedLmAnchorExists && (
+                    <button
+                      type="button"
+                      className={selectedLmDiscovered ? 'btn-enamel' : 'btn-ghost'}
+                      disabled={!selectedLmDiscovered}
+                      onClick={() => onFastTravel(selectedLandmark)}
+                    >
+                      <span>{selectedLmDiscovered ? '🚲' : '🔒'}</span>
+                      <span>
+                        {selectedLmDiscovered ? 'Rychlý přesun sem' : 'Nejdřív objevte přímo'}
+                      </span>
+                    </button>
+                  )}
+
+                  {inspectedZone !== gameState.currentZone && onTravelZone && (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ padding: '9px 16px', fontSize: 13 }}
+                      onClick={() => onTravelZone(inspectedZone)}
+                    >
+                      <span>{ZONES[inspectedZone].icon}</span>
+                      <span>Navštívit obec: {ZONES[inspectedZone].shortName}</span>
+                    </button>
+                  )}
+
+                  <div style={{ borderTop: '1px solid rgba(36,28,21,0.1)', paddingTop: 10 }}>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 800,
+                        color: 'var(--ink-muted)',
+                        marginBottom: 6,
+                      }}
+                    >
+                      Místa v obci (
+                      {
+                        landmarkIds.filter((id) => gameState.discoveredLandmarks.includes(id))
+                          .length
+                      }
+                      /{landmarkIds.length})
+                    </div>
+                    <div className="landmark-quick-list">
+                      {landmarkIds.map((lmId) => {
+                        const def = LANDMARKS[lmId];
+                        const disc = gameState.discoveredLandmarks.includes(lmId);
+                        return (
+                          <button
+                            key={lmId}
+                            type="button"
+                            className={`landmark-quick-item ${selectedLandmark === lmId ? 'selected' : ''} ${!disc ? 'undiscovered' : ''}`}
+                            onClick={() => setSelectedLandmark(lmId)}
+                          >
+                            <span>
+                              {disc ? def.icon : '❔'} {def.shortName}
+                            </span>
+                            {activeTargetId === lmId && <span title="Cíl aktivního úkolu">⭐</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -369,34 +514,75 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
               {sortedQuestOrder.map((qId) => {
                 const qDef = QUESTS[qId];
                 const qState = gameState.quests[qId];
+                if (!qDef || !qState) return null;
                 const statusInfo = STATUS_META[qState.status];
                 const isPinned = gameState.activeQuestId === qId;
-                const canPin = qState.status === 'active' || qState.status === 'available' || qState.status === 'ready';
+                const canPin =
+                  qState.status === 'active' ||
+                  qState.status === 'available' ||
+                  qState.status === 'ready';
+                const zoneMeta = ZONES[qDef.zoneId];
 
                 return (
                   <div
                     key={qId}
                     className={`quest-card status-${qState.status} ${isPinned ? 'is-pinned' : ''}`}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <h3 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 17 }}>
-                        {qDef.title}
-                      </h3>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-start',
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <span
+                          className="quest-zone-badge"
+                          style={{
+                            color: zoneMeta.accentColor,
+                            borderColor: `${zoneMeta.accentColor}44`,
+                            backgroundColor: `${zoneMeta.accentColor}14`,
+                          }}
+                        >
+                          <span aria-hidden="true">{zoneMeta.icon}</span>
+                          <span>{zoneMeta.shortName}</span>
+                        </span>
+                        <h3
+                          style={{
+                            margin: '5px 0 0',
+                            fontFamily: 'var(--font-display)',
+                            fontSize: 17,
+                          }}
+                        >
+                          {qDef.title}
+                        </h3>
+                      </div>
                       <span className={`quest-status-badge ${statusInfo.className}`}>
                         {statusInfo.label}
                       </span>
                     </div>
 
-                    <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.45, color: 'var(--ink-soft)' }}>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: 12.5,
+                        lineHeight: 1.45,
+                        color: 'var(--ink-soft)',
+                      }}
+                    >
                       {qState.status === 'locked'
-                        ? 'Odemkne se po splnění alespoň 5 obecních úkolů.'
+                        ? 'Odemkne se po splnění alespoň 6 úkolů po celém Velkobřezensku.'
                         : qDef.summary}
                     </p>
 
                     {qState.status !== 'locked' && (
                       <ul className="quest-steps">
                         {qDef.steps.map((step, i) => {
-                          const stepDone = qState.status === 'completed' || (qState.status === 'ready' && i < qDef.steps.length - 1) || i < qState.stage;
+                          const stepDone =
+                            qState.status === 'completed' ||
+                            (qState.status === 'ready' && i < qDef.steps.length - 1) ||
+                            i < qState.stage;
                           return (
                             <li key={`${qId}-s-${i}`} className={stepDone ? 'done' : ''}>
                               {stepDone ? '☑ ' : '☐ '}
@@ -407,8 +593,19 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
                       </ul>
                     )}
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', paddingTop: 6 }}>
-                      <span style={{ fontSize: 11.5, color: 'var(--ink-muted)', fontWeight: 600 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                        marginTop: 'auto',
+                        paddingTop: 6,
+                      }}
+                    >
+                      <span
+                        style={{ fontSize: 11.5, color: 'var(--ink-muted)', fontWeight: 600 }}
+                      >
                         {LANDMARKS[qDef.landmarkId].icon} {LANDMARKS[qDef.landmarkId].shortName}
                       </span>
                       {canPin && (
@@ -432,6 +629,8 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
             <div className="postcard-grid">
               {postcardList.map((card) => {
                 const unlocked = gameState.unlockedPostcards.includes(card.id);
+                const zoneMeta = ZONES[card.zoneId];
+                const showPhoto = Boolean(unlocked && card.photo && !failedPhotos[card.id]);
                 return (
                   <div
                     key={card.id}
@@ -441,24 +640,62 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
                     <div className="postcard-stamp">
                       <span>{unlocked ? card.icon : '❓'}</span>
                     </div>
-                    <span
-                      className="postcard-badge"
-                      style={{ background: unlocked ? card.accentColor : '#9c8e7c' }}
-                    >
-                      {unlocked ? card.badge : 'Neodemčeno'}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingRight: 52, flexWrap: 'wrap' }}>
+                      <span
+                        className="postcard-badge"
+                        style={{ background: unlocked ? card.accentColor : '#9c8e7c' }}
+                      >
+                        {unlocked ? card.badge : 'Neodemčeno'}
+                      </span>
+                      <span className="postcard-zone-chip">
+                        {zoneMeta.icon} {zoneMeta.shortName}
+                      </span>
+                    </div>
                     <div style={{ paddingRight: 52 }}>
-                      <h3 style={{ margin: '2px 0 2px', fontFamily: 'var(--font-display)', fontSize: 18 }}>
+                      <h3
+                        style={{
+                          margin: '2px 0 2px',
+                          fontFamily: 'var(--font-display)',
+                          fontSize: 18,
+                        }}
+                      >
                         {unlocked ? card.title : 'Tajemná pohlednice'}
                       </h3>
                       <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                        {unlocked ? card.subtitle : `Splňte úkol na místě: ${LANDMARKS[card.id].shortName}`}
+                        {unlocked
+                          ? card.subtitle
+                          : `Splňte úkol na místě: ${LANDMARKS[card.id].shortName}`}
                       </div>
                     </div>
-                    <p style={{ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.45, color: 'var(--ink-soft)' }}>
+
+                    {showPhoto && card.photo && (
+                      <div className="postcard-photo-wrap">
+                        <img
+                          src={card.photo}
+                          alt={card.title}
+                          className="postcard-photo"
+                          loading="lazy"
+                          onError={() =>
+                            setFailedPhotos((prev) => ({ ...prev, [card.id]: true }))
+                          }
+                        />
+                        {card.photoCredit && (
+                          <div className="postcard-credit">{card.photoCredit}</div>
+                        )}
+                      </div>
+                    )}
+
+                    <p
+                      style={{
+                        margin: '4px 0 0',
+                        fontSize: 12.5,
+                        lineHeight: 1.45,
+                        color: 'var(--ink-soft)',
+                      }}
+                    >
                       {unlocked
                         ? card.realFact
-                        : 'Až tohle místo zažijete na vlastní oči, přidáte si jeho skutečný příběh do sbírky.'}
+                        : 'Až tohle místo zažijete na vlastní oči, přidáte si jeho skutečný příběh i fotografii do sbírky.'}
                     </p>
                   </div>
                 );
@@ -466,11 +703,123 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
             </div>
           )}
 
+          {tab === 'passport' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+              <div>
+                <h3 className="inv-section-title">
+                  🛂 Velkobřezenský výletní pas ({totalVisited}/{ZONE_ORDER.length} razítek)
+                </h3>
+                <div className="passport-grid">
+                  {ZONE_ORDER.map((zoneId) => {
+                    const zone = ZONES[zoneId];
+                    const visited = gameState.visitedZones.includes(zoneId);
+                    const isHere = gameState.currentZone === zoneId;
+                    const zoneQuests = QUEST_ORDER.filter((qId) => QUESTS[qId]?.zoneId === zoneId);
+                    const zoneDone = zoneQuests.filter(
+                      (qId) => gameState.quests[qId]?.status === 'completed',
+                    ).length;
+
+                    return (
+                      <div
+                        key={zoneId}
+                        className={`passport-stamp ${visited ? 'stamped' : 'unvisited'}`}
+                        style={
+                          visited
+                            ? ({ '--stamp-color': zone.accentColor } as React.CSSProperties)
+                            : undefined
+                        }
+                      >
+                        <div className="passport-stamp-seal" aria-hidden="true">
+                          <span className="passport-stamp-icon">{zone.icon}</span>
+                          <span className="passport-stamp-word">
+                            {visited ? 'NAVŠTÍVENO' : 'PRÁZDNÉ'}
+                          </span>
+                        </div>
+                        <div className="passport-stamp-info">
+                          <div className="passport-stamp-title">{zone.name}</div>
+                          <div className="passport-stamp-sub">{zone.subtitle}</div>
+                          <div className="passport-stamp-meta">
+                            <span>
+                              Úkoly: <strong>{zoneDone} / {zoneQuests.length}</strong>
+                            </span>
+                            {isHere ? (
+                              <span className="passport-here-pill">📍 Jste zde</span>
+                            ) : (
+                              onTravelZone && (
+                                <button
+                                  type="button"
+                                  className={visited ? 'btn-paper' : 'btn-primary'}
+                                  style={{ padding: '5px 12px', fontSize: 11.5 }}
+                                  onClick={() => onTravelZone(zoneId)}
+                                >
+                                  {visited ? 'Cestovat sem' : 'Vyrazit'}
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <h3 className="inv-section-title">🏆 Osobní rekordy</h3>
+                <div className="records-grid">
+                  <div
+                    className={`record-card ${gameState.records.bestInlineMs !== null ? 'achieved' : ''}`}
+                  >
+                    <div className="record-icon" aria-hidden="true">
+                      🛼
+                    </div>
+                    <div className="record-label">In-line časovka Pískovna</div>
+                    <div className="record-value">
+                      {gameState.records.bestInlineMs !== null
+                        ? formatRecordTime(gameState.records.bestInlineMs)
+                        : 'Zatím nezajeto'}
+                    </div>
+                    <div className="record-hint">2 kola na asfaltu ve Valtířově</div>
+                  </div>
+
+                  <div
+                    className={`record-card ${gameState.records.bestPenaltyScore > 0 ? 'achieved' : ''}`}
+                  >
+                    <div className="record-icon" aria-hidden="true">
+                      ⚽
+                    </div>
+                    <div className="record-label">Penalty FK Jiskra</div>
+                    <div className="record-value">
+                      {gameState.records.bestPenaltyScore} / 5 gólů
+                    </div>
+                    <div className="record-hint">Nejlepší série na hřišti v Aleji sportovců</div>
+                  </div>
+
+                  <div
+                    className={`record-card ${gameState.records.ferryZeroSplash ? 'achieved gold' : ''}`}
+                  >
+                    <div className="record-icon" aria-hidden="true">
+                      ⛴️
+                    </div>
+                    <div className="record-label">Přívoz bez šplouchnutí</div>
+                    <div className="record-value">
+                      {gameState.records.ferryZeroSplash
+                        ? 'Splněno! Zlatý plavčík'
+                        : 'Zkuste bez kontaktu'}
+                    </div>
+                    <div className="record-hint">Přeplujte Labe bez jediného zásahu kládou</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {tab === 'bag' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               <div>
                 <h3 className="inv-section-title">
-                  ✨ Tajné březenské poklady ({gameState.collectiblesFound.length}/{COLLECTIBLES.length})
+                  ✨ Tajné poklady Velkobřezenska ({gameState.collectiblesFound.length}/
+                  {COLLECTIBLES.length})
                 </h3>
                 <div className="inv-grid">
                   {COLLECTIBLES.map((col) => {
@@ -485,7 +834,14 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
                           <div style={{ fontWeight: 800, fontSize: 13 }}>
                             {found ? col.name : 'Skrytý poklad'}
                           </div>
-                          <div style={{ fontSize: 11.5, color: 'var(--ink-soft)', marginTop: 2, lineHeight: 1.35 }}>
+                          <div
+                            style={{
+                              fontSize: 11.5,
+                              color: 'var(--ink-soft)',
+                              marginTop: 2,
+                              lineHeight: 1.35,
+                            }}
+                          >
                             {found ? col.description : `Nápověda: ${col.hint}`}
                           </div>
                         </div>
@@ -496,7 +852,9 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
               </div>
 
               <div>
-                <h3 className="inv-section-title">🎒 Předměty v batohu ({gameState.inventory.length})</h3>
+                <h3 className="inv-section-title">
+                  🎒 Předměty v batohu ({gameState.inventory.length})
+                </h3>
                 {gameState.inventory.length === 0 ? (
                   <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', margin: 0 }}>
                     Batoh je zatím prázdný. Zajděte si pro první úkol k babičce!
@@ -511,7 +869,14 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
                           <div className="inv-card-icon">{def.icon}</div>
                           <div>
                             <div style={{ fontWeight: 800, fontSize: 13 }}>{def.name}</div>
-                            <div style={{ fontSize: 11.5, color: 'var(--ink-soft)', marginTop: 2, lineHeight: 1.35 }}>
+                            <div
+                              style={{
+                                fontSize: 11.5,
+                                color: 'var(--ink-soft)',
+                                marginTop: 2,
+                                lineHeight: 1.35,
+                              }}
+                            >
                               {def.description}
                             </div>
                           </div>

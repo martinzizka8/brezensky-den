@@ -1,14 +1,18 @@
 import React, { useMemo } from 'react';
-import type { GameState, LandmarkId, ToastMessage, WorldMapData } from '../types/game';
+import type { GameState, LandmarkId, ToastMessage, WorldMapData, ZoneId } from '../types/game';
 import { HEROES, ITEMS, LANDMARKS, QUESTS, QUEST_ORDER, TIME_LABELS } from '../data/worldContent';
+import { ZONES, ZONE_ORDER } from '../data/zoneMaps';
 import { CharacterAvatar } from './CharacterAvatar';
 
 interface HudProps {
   mapData: WorldMapData;
   gameState: GameState;
   muted: boolean;
+  musicEnabled: boolean;
   toasts: ToastMessage[];
   onToggleMute: () => void;
+  onToggleMusic: () => void;
+  onTravelZone: (zoneId: ZoneId) => void;
   onOpenMap: () => void;
   onOpenJournal: () => void;
   onToggleBike: () => void;
@@ -55,6 +59,14 @@ function getQuestTargetLandmark(gameState: GameState): LandmarkId | null {
   if (qDef.id === 'q_jidelna') return 'jidelna';
   if (qDef.id === 'q_skola2') return 'skola2';
   if (qDef.id === 'q_skolka') return 'skolka';
+  if (qDef.id === 'q_piskovna') return 'valtirov_piskovna';
+  if (qDef.id === 'q_valtirov') {
+    if (!gameState.inventory.includes('preclik_kopecek')) return 'valtirov_kopecek';
+    return 'valtirov_hrobka';
+  }
+  if (qDef.id === 'q_kozivrch') return 'povrly_kozivrch';
+  if (qDef.id === 'q_povrly') return 'povrly_nestedice';
+  if (qDef.id === 'q_zubrnice') return 'zubrnice_skanzen';
   if (qDef.id === 'q_slavnost') {
     if (qState.stage < 2 && !gameState.radioVariant) return 'urad';
     return 'zamek';
@@ -66,8 +78,11 @@ export const Hud: React.FC<HudProps> = ({
   mapData,
   gameState,
   muted,
+  musicEnabled,
   toasts,
   onToggleMute,
+  onToggleMusic,
+  onTravelZone,
   onOpenMap,
   onOpenJournal,
   onToggleBike,
@@ -161,7 +176,7 @@ export const Hud: React.FC<HudProps> = ({
               <div className="hud-quest-chip-label" style={{ color: '#2d6a4f' }}>
                 Volná procházka
               </div>
-              <div className="hud-quest-chip-title">Prozkoumejte Velké Březno</div>
+              <div className="hud-quest-chip-title">Prozkoumejte Velkobřezensko</div>
               <div className="hud-quest-chip-step">
                 {completedCount >= QUEST_ORDER.length
                   ? 'Všechny úkoly jsou splněny!'
@@ -171,6 +186,31 @@ export const Hud: React.FC<HudProps> = ({
           </button>
         )}
       </div>
+
+      {/* Zone Switcher Bar */}
+      <nav className="hud-zone-bar hud-interactive" aria-label="Přepínač lokalit">
+        {ZONE_ORDER.map((zoneId) => {
+          const zone = ZONES[zoneId];
+          const isCurrent = gameState.currentZone === zoneId;
+          const isVisited = gameState.visitedZones.includes(zoneId);
+          return (
+            <button
+              key={zoneId}
+              type="button"
+              className={`hud-zone-pill ${isCurrent ? 'active' : ''}`}
+              onClick={() => {
+                if (!isCurrent) onTravelZone(zoneId);
+              }}
+              aria-current={isCurrent ? 'page' : undefined}
+              title={`${zone.name} — ${zone.subtitle}`}
+            >
+              <span className="hud-zone-icon" aria-hidden="true">{zone.icon}</span>
+              <span className="hud-zone-name">{zone.shortName}</span>
+              {!isVisited && <span className="hud-zone-dot" title="Zatím nenavštíveno" />}
+            </button>
+          );
+        })}
+      </nav>
 
       {/* Top-center: Toasts */}
       {toasts.length > 0 && (
@@ -240,6 +280,7 @@ export const Hud: React.FC<HudProps> = ({
             ))}
             {(Object.keys(mapData.anchors) as LandmarkId[]).map((lmId) => {
               const anchor = mapData.anchors[lmId];
+              if (!anchor) return null;
               const isTarget = lmId === targetLandmarkId;
               const isDiscovered = gameState.discoveredLandmarks.includes(lmId);
               return (
@@ -301,6 +342,16 @@ export const Hud: React.FC<HudProps> = ({
           >
             <span className="hud-btn-emoji" aria-hidden="true">📓</span>
             <span className="hud-btn-label">Deník (J)</span>
+          </button>
+          <button
+            type="button"
+            className={`btn-paper hud-btn-icon hud-btn-square ${musicEnabled ? 'music-active' : ''}`}
+            onClick={onToggleMusic}
+            aria-label={musicEnabled ? 'Vypnout hudbu' : 'Zapnout hudbu'}
+            aria-pressed={musicEnabled}
+            title={musicEnabled ? 'Vypnout doprovodnou hudbu' : 'Zapnout doprovodnou hudbu'}
+          >
+            <span className="hud-btn-emoji" aria-hidden="true">{musicEnabled ? '🎶' : '🎵'}</span>
           </button>
           <button
             type="button"
