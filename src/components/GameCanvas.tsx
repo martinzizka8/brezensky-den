@@ -4,6 +4,7 @@ import {
   CollectibleId,
   GameState,
   LandmarkId,
+  LiveEventState,
   NpcId,
   QuestId,
   Vec2,
@@ -16,10 +17,14 @@ import { soundEngine } from '../audio/soundEngine';
 import { CharacterAvatar } from './CharacterAvatar';
 import { WorldRenderer } from '../engine/worldRenderer';
 import {
+  drawBreadcrumbArrow,
   drawClickTarget,
   drawCollectible,
+  drawLiveEvent,
   drawNpc,
   drawPlayer,
+  FriendlyAnimal,
+  getLiveEventDrawPos,
   getNpcPositions,
   getNpcQuestBadge,
   resolveMove,
@@ -37,17 +42,25 @@ export interface GameCanvasProps {
   onToggleBike: () => void;
   onPinQuest?: (questId: QuestId) => void;
   onTravelZone?: (targetZone: ZoneId, transport: 'bike' | 'ferry' | 'train') => void;
+  liveEvent?: LiveEventState | null;
+  celebrationNonce?: number;
+  onEarnCoins?: (coins: number, fame: number) => void;
+  onAnimalInteract?: (kind: 'dog' | 'duck') => void;
+  onStreetGoal?: () => void;
+  onCompleteLiveEvent?: (event: LiveEventState) => void;
+  onTakePhoto?: (dataUrl: string) => void;
   paused: boolean;
   teleportTarget?: { pos: Vec2; nonce: number } | null;
   bubbleEvent?: { npcId: NpcId; text: string; nonce: number } | null;
 }
 
 interface PromptState {
-  kind: 'npc' | 'collectible' | 'portal';
+  kind: 'npc' | 'collectible' | 'portal' | 'animal';
   id: NpcId | CollectibleId | string;
   label: string;
   icon: string;
   portal?: ZonePortal;
+  animalKind?: 'dog' | 'duck';
 }
 
 interface CompassState {
@@ -62,10 +75,12 @@ interface CompassState {
 const INTERACT_NPC_DIST = 145;
 const INTERACT_COLLECT_DIST = 72;
 const INTERACT_PORTAL_DIST = 88;
+const INTERACT_ANIMAL_DIST = 80;
+const ANIMAL_TAP_RADIUS = 48;
 const PORTAL_TAP_RADIUS = 64;
 const DISCOVER_DIST = 190;
-const BELL_RANGE = 215;
 const NPC_TAP_RADIUS = 58;
+const LIVE_EVENT_COMPLETE_DIST = 58;
 
 function getCollectiblePos(mapData: WorldMapData, col: CollectibleDef): Vec2 {
   return mapData.collectiblePositions?.[col.id] ?? col.pos;
@@ -133,6 +148,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onToggleBike,
   onPinQuest,
   onTravelZone,
+  liveEvent = null,
+  celebrationNonce = 0,
+  onEarnCoins,
+  onAnimalInteract,
+  onStreetGoal,
+  onCompleteLiveEvent,
+  onTakePhoto,
   paused,
   teleportTarget,
   bubbleEvent,
@@ -199,6 +221,23 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const joyCenterRef = useRef<Vec2>({ x: 0, y: 0 });
   const [joyActive, setJoyActive] = useState(false);
 
+  // Boost / Stamina refs & lightweight UI mirror
+  const staminaRef = useRef<number>(100);
+  const boostKeyRef = useRef<boolean>(false);
+  const boostBtnRef = useRef<boolean>(false);
+  const boostExhaustedRef = useRef<boolean>(false);
+  const wasBoostingRef = useRef<boolean>(false);
+  const boostPuffTimerRef = useRef<number>(0);
+  const lastStaminaSyncRef = useRef<number>(0);
+  const [staminaPct, setStaminaPct] = useState<number>(100);
+  const [isBoostingUi, setIsBoostingUi] = useState<boolean>(false);
+
+  // Camera flash & live event completion guard
+  const [cameraFlash, setCameraFlash] = useState<boolean>(false);
+  const flashTimerRef = useRef<number | null>(null);
+  const completedEventIdRef = useRef<string | null>(null);
+  const lastCelebrationNonceRef = useRef<number>(celebrationNonce);
+
   const resetJoystick = () => {
     joyPointerIdRef.current = null;
     joyVecRef.current = { x: 0, y: 0 };
@@ -241,6 +280,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     npcPositions,
     zoneCollectibles,
     questGivers,
+    liveEvent,
     onPlayerMove,
     onInteractNpc,
     onCollectItem,
@@ -248,6 +288,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     onToggleBike,
     onPinQuest,
     onTravelZone,
+    onEarnCoins,
+    onAnimalInteract,
+    onStreetGoal,
+    onCompleteLiveEvent,
+    onTakePhoto,
   });
   propsRef.current = {
     mapData,
@@ -256,6 +301,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     npcPositions,
     zoneCollectibles,
     questGivers,
+    liveEvent,
     onPlayerMove,
     onInteractNpc,
     onCollectItem,
@@ -263,6 +309,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     onToggleBike,
     onPinQuest,
     onTravelZone,
+    onEarnCoins,
+    onAnimalInteract,
+    onStreetGoal,
+    onCompleteLiveEvent,
+    onTakePhoto,
   };
 
   // Sync discovered set when React adds landmarks (or resets on new game)
@@ -282,6 +333,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       setNpcPreviewId(null);
       setPrompt(null);
       lastPromptKeyRef.current = '';
+      zoneEnteredAtRef.current = performance.now();
+      portalAutoTriggeredRef.current = false;
     }
   }, [currentZone, gameState.playerPos, gameState.playerDir]);
 
@@ -311,6 +364,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   localPinnedNpcIdRef.current = localPinnedNpcId;
   const lastPromptKeyRef = useRef<string>('');
   const lastCompassTimeRef = useRef<number>(0);
+  const zoneEnteredAtRef = useRef<number>(performance.now());
+  const portalAutoTriggeredRef = useRef<boolean>(false);
 
   // Clear local fallback compass pin whenever parent updates activeQuestId
   useEffect(() => {
@@ -347,10 +402,100 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     simRef.current?.showBubble(bubbleEvent.npcId, bubbleEvent.text, 4.0);
   }, [bubbleEvent]);
 
+  // Respond to external celebrationNonce (rank ups, quests, achievements, purchases)
+  useEffect(() => {
+    if (celebrationNonce <= lastCelebrationNonceRef.current) return;
+    lastCelebrationNonceRef.current = celebrationNonce;
+    const sim = simRef.current;
+    if (sim) {
+      sim.spawnConfetti(playerPosRef.current.x, playerPosRef.current.y - 24, 54);
+      soundEngine.playConfetti();
+    }
+  }, [celebrationNonce]);
+
+  // Reset flash timer on unmount
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Capture instant Polaroid snapshot (360×240 JPEG quality 0.64)
+  const capturePolaroid = () => {
+    const srcCanvas = canvasRef.current;
+    if (!srcCanvas || propsRef.current.paused || propsRef.current.gameState.phase !== 'playing') {
+      return;
+    }
+    soundEngine.playShutter();
+    setCameraFlash(true);
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+    }
+    flashTimerRef.current = window.setTimeout(() => {
+      setCameraFlash(false);
+      flashTimerRef.current = null;
+    }, 180);
+
+    try {
+      const targetW = 360;
+      const targetH = 240;
+      const off = document.createElement('canvas');
+      off.width = targetW;
+      off.height = targetH;
+      const octx = off.getContext('2d');
+      if (!octx) return;
+
+      // Center cover-crop so Polaroid framing never distorts
+      const srcW = srcCanvas.width;
+      const srcH = srcCanvas.height;
+      if (srcW <= 0 || srcH <= 0) return;
+      const srcAspect = srcW / srcH;
+      const dstAspect = targetW / targetH;
+      let sx = 0;
+      let sy = 0;
+      let sw = srcW;
+      let sh = srcH;
+      if (srcAspect > dstAspect) {
+        sw = srcH * dstAspect;
+        sx = (srcW - sw) / 2;
+      } else {
+        sh = srcW / dstAspect;
+        sy = (srcH - sh) / 2;
+      }
+      octx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, targetW, targetH);
+      const dataUrl = off.toDataURL('image/jpeg', 0.64);
+      propsRef.current.onTakePhoto?.(dataUrl);
+    } catch {
+      // ignore if canvas export fails
+    }
+  };
+  const capturePolaroidRef = useRef(capturePolaroid);
+  capturePolaroidRef.current = capturePolaroid;
+
+  const triggerAnimalInteract = (animalId: string) => {
+    const sim = simRef.current;
+    if (!sim) return;
+    const hasTreats = propsRef.current.gameState.ownedShopItems.includes('animal_treats');
+    const interacted = sim.interactAnimal(animalId, hasTreats);
+    if (!interacted) return;
+    if (interacted.kind === 'dog') {
+      soundEngine.playDogBark();
+    } else {
+      soundEngine.playDuckQuack();
+    }
+    propsRef.current.onAnimalInteract?.(interacted.kind);
+  };
+
   // Helper to trigger nearest contextual interaction
   const triggerInteract = (target?: PromptState | null) => {
     const p = target ?? prompt;
     if (!p) return;
+    if (p.kind === 'animal') {
+      triggerAnimalInteract(p.id);
+      return;
+    }
     soundEngine.playClick();
     if (p.kind === 'portal' && p.portal) {
       propsRef.current.onTravelZone?.(p.portal.targetZone, p.portal.transport);
@@ -411,7 +556,18 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         return;
       }
 
+      if (k === 'shift') {
+        boostKeyRef.current = true;
+        return;
+      }
+
       if (e.repeat) return;
+
+      if (k === 'c' && propsRef.current.gameState.phase === 'playing') {
+        e.preventDefault();
+        capturePolaroidRef.current();
+        return;
+      }
 
       if (k === 'escape' && npcPreviewIdRef.current) {
         setNpcPreviewId(null);
@@ -424,17 +580,22 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           propsRef.current.mapData,
           propsRef.current.npcPositions,
           propsRef.current.zoneCollectibles,
-          propsRef.current.gameState.collectiblesFound
+          propsRef.current.gameState.collectiblesFound,
+          simRef.current?.getNearestAnimal(playerPosRef.current, INTERACT_ANIMAL_DIST) ?? null
         );
         if (nearest) {
           e.preventDefault();
-          soundEngine.playClick();
-          if (nearest.kind === 'portal' && nearest.portal) {
-            propsRef.current.onTravelZone?.(nearest.portal.targetZone, nearest.portal.transport);
-          } else if (nearest.kind === 'npc') {
-            propsRef.current.onInteractNpc(nearest.id as NpcId);
-          } else if (nearest.kind === 'collectible') {
-            propsRef.current.onCollectItem(nearest.id as CollectibleId);
+          if (nearest.kind === 'animal') {
+            triggerAnimalInteract(nearest.id);
+          } else {
+            soundEngine.playClick();
+            if (nearest.kind === 'portal' && nearest.portal) {
+              propsRef.current.onTravelZone?.(nearest.portal.targetZone, nearest.portal.transport);
+            } else if (nearest.kind === 'npc') {
+              propsRef.current.onInteractNpc(nearest.id as NpcId);
+            } else if (nearest.kind === 'collectible') {
+              propsRef.current.onCollectItem(nearest.id as CollectibleId);
+            }
           }
         }
       } else if (k === 'b') {
@@ -447,11 +608,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      keysRef.current.delete(e.key.toLowerCase());
+      const k = e.key.toLowerCase();
+      keysRef.current.delete(k);
+      if (k === 'shift') {
+        boostKeyRef.current = false;
+      }
     };
 
     const onBlur = () => {
       keysRef.current.clear();
+      boostKeyRef.current = false;
+      boostBtnRef.current = false;
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -471,6 +638,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     }
     if (paused) {
       keysRef.current.clear();
+      boostKeyRef.current = false;
+      boostBtnRef.current = false;
       clickTargetRef.current = null;
       activePointersRef.current.clear();
       pinchRef.current = null;
@@ -543,17 +712,22 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         npcPositions: npcs,
         zoneCollectibles: zCollectibles,
         questGivers: qGivers,
+        liveEvent: activeLiveEvent,
         onPlayerMove: emitMove,
         onDiscoverLandmark: emitDiscover,
         onInteractNpc: emitNpc,
         onCollectItem: emitCollect,
+        onEarnCoins: emitEarnCoins,
+        onStreetGoal: emitStreetGoal,
+        onCompleteLiveEvent: emitCompleteEvent,
       } = propsRef.current;
 
       const sim = simRef.current!;
       const renderer = rendererRef.current!;
 
-      // Movement update (only when active and not paused)
+      // Movement & Turbo Boost update (only when active and not paused)
       let isMoving = false;
+      let isBoosting = false;
       if (!isPaused && gs.phase === 'playing') {
         let vx = 0;
         let vy = 0;
@@ -564,8 +738,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         if (ks.has('arrowright') || ks.has('d')) vx += 1;
         if (ks.has('arrowup') || ks.has('w')) vy -= 1;
         if (ks.has('arrowdown') || ks.has('s')) vy += 1;
-
-        const speed = gs.onBike ? 330 : 196;
 
         if (vx !== 0 || vy !== 0) {
           const len = Math.hypot(vx, vy);
@@ -579,6 +751,33 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           clickTargetRef.current = null;
         }
 
+        const wantsBoost = boostKeyRef.current || boostBtnRef.current;
+        if (wantsBoost && (vx !== 0 || vy !== 0) && !boostExhaustedRef.current && staminaRef.current > 0) {
+          isBoosting = true;
+          staminaRef.current = Math.max(0, staminaRef.current - 38 * dt);
+          if (staminaRef.current === 0) {
+            boostExhaustedRef.current = true;
+          }
+        } else {
+          staminaRef.current = Math.min(100, staminaRef.current + 28 * dt);
+          if (boostExhaustedRef.current && staminaRef.current >= 14) {
+            boostExhaustedRef.current = false;
+          }
+        }
+
+        if (isBoosting && !wasBoostingRef.current) {
+          soundEngine.playBoost();
+        }
+        wasBoostingRef.current = isBoosting;
+
+        let speed = gs.onBike ? 330 : 196;
+        if (gs.ownedShopItems.includes('turbo_bike')) {
+          speed *= 1.35;
+        }
+        if (isBoosting) {
+          speed *= 1.65;
+        }
+
         if (vx !== 0 || vy !== 0) {
           isMoving = true;
           playerDirRef.current = { x: vx, y: vy };
@@ -590,6 +789,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             md,
             sim.walkMask
           );
+          if (isBoosting) {
+            boostPuffTimerRef.current -= dt;
+            if (boostPuffTimerRef.current <= 0) {
+              boostPuffTimerRef.current = 0.045;
+              sim.spawnBoostPuff(playerPosRef.current.x, playerPosRef.current.y, playerDirRef.current);
+            }
+          }
         } else if (clickTargetRef.current) {
           const ct = clickTargetRef.current;
           const dx = ct.pos.x - playerPosRef.current.x;
@@ -656,10 +862,58 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           lastReportRef.current = { pos: { ...playerPosRef.current }, time: ts };
           emitMove({ ...playerPosRef.current }, { ...playerDirRef.current });
         }
+
+        // Sync stamina arc UI smoothly (~18 Hz)
+        if (ts - lastStaminaSyncRef.current > 55) {
+          lastStaminaSyncRef.current = ts;
+          const pct = Math.round(staminaRef.current);
+          setStaminaPct((prev) => (prev === pct ? prev : pct));
+          setIsBoostingUi((prev) => (prev === isBoosting ? prev : isBoosting));
+        }
+      } else {
+        wasBoostingRef.current = false;
       }
 
-      // Advance world life simulation (even on title screen for living village diorama!)
-      sim.update(dt, playerPosRef.current);
+      // Advance world life simulation (coins, soccer ball, animals, butterflies, fireflies, ambient chatter!)
+      const simRes = sim.update(dt, playerPosRef.current, {
+        hasMagnet: gs.ownedShopItems.includes('coin_magnet'),
+        hasTreats: gs.ownedShopItems.includes('animal_treats'),
+        timeOfDay: gs.timeOfDay,
+        playerDir: playerDirRef.current,
+        onBike: gs.onBike,
+        boosting: isBoosting,
+        npcPositions: npcs,
+      });
+
+      if (!isPaused && gs.phase === 'playing') {
+        for (const c of simRes.collectedCoins) {
+          soundEngine.playCoin(c.combo);
+          emitEarnCoins?.(c.amount, c.amount * 4);
+        }
+        if (simRes.ballKicked) {
+          soundEngine.playKick();
+        }
+        if (simRes.goalScored) {
+          soundEngine.playGoal();
+          emitStreetGoal?.();
+        }
+
+        // Check active live mini-emergency completion
+        if (
+          activeLiveEvent &&
+          activeLiveEvent.zoneId === (md.zoneId ?? 'velke_brezno') &&
+          completedEventIdRef.current !== activeLiveEvent.id
+        ) {
+          const ep = getLiveEventDrawPos(activeLiveEvent, sim.time);
+          if (Math.hypot(playerPosRef.current.x - ep.x, playerPosRef.current.y - ep.y) <= LIVE_EVENT_COMPLETE_DIST) {
+            completedEventIdRef.current = activeLiveEvent.id;
+            sim.spawnConfetti(ep.x, ep.y - 16, 48);
+            sim.spawnFloatText(ep.x, ep.y - 38, `+${activeLiveEvent.rewardCoins} Kč ⚡!`, '#fde047');
+            soundEngine.playConfetti();
+            emitCompleteEvent?.(activeLiveEvent);
+          }
+        }
+      }
 
       // Smoothly follow player (or gently pan on title screen) using zoomed camera center
       const { w: vw, h: vh } = viewSizeRef.current;
@@ -694,6 +948,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       const camTop = camCenterY - halfH;
 
       // Nearest interactive prompt check
+      const nearestAnimal =
+        !isPaused && gs.phase === 'playing'
+          ? sim.getNearestAnimal(playerPosRef.current, INTERACT_ANIMAL_DIST)
+          : null;
       const nearest =
         !isPaused && gs.phase === 'playing'
           ? findNearestInteractable(
@@ -701,13 +959,31 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               md,
               npcs,
               zCollectibles,
-              gs.collectiblesFound
+              gs.collectiblesFound,
+              nearestAnimal
             )
           : null;
       const promptKey = nearest ? `${nearest.kind}:${nearest.id}` : '';
       if (promptKey !== lastPromptKeyRef.current) {
         lastPromptKeyRef.current = promptKey;
         setPrompt(nearest);
+      }
+
+      // Seamless auto-cross when walking/biking right onto a border portal (after 3.2 s arrival grace)
+      if (
+        !isPaused &&
+        gs.phase === 'playing' &&
+        !portalAutoTriggeredRef.current &&
+        md.portals &&
+        ts - zoneEnteredAtRef.current > 3200
+      ) {
+        for (const portal of md.portals) {
+          if (Math.hypot(playerPosRef.current.x - portal.pos.x, playerPosRef.current.y - portal.pos.y) <= 38) {
+            portalAutoTriggeredRef.current = true;
+            propsRef.current.onTravelZone?.(portal.targetZone, portal.transport);
+            break;
+          }
+        }
       }
 
       // Keep NPC preview banner "Mluvit" state in sync with live player distance
@@ -765,9 +1041,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       const safeVisH = Math.min(md.height - safeTop, camTop + visH - safeTop);
       renderer.drawBase(ctx, md, gs.timeOfDay, safeLeft, safeTop, safeVisW, safeVisH);
 
-      // 2. Animated Labe river + ferry + steamer
+      // 2. Animated Labe river + ferry + steamer + swimming ducks!
       renderer.drawRiver(ctx, md, sim.time);
       sim.drawRiverTraffic(ctx);
+      sim.drawDucks(ctx, playerPosRef.current);
 
       // 3. Click-to-walk ground marker
       if (clickTargetRef.current && gs.phase === 'playing') {
@@ -779,6 +1056,20 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
       // 5. Ambient cyclists, pedestrians, slow cars, M131 "Hurvínek" & peacock Ferdinand
       sim.drawVehiclesAndWildlife(ctx, gs.timeOfDay);
+
+      // 5b. Spinning street coins, friendly dogs & kickable soccer ball
+      sim.drawCoinsAndBallAndDogs(ctx, playerPosRef.current);
+
+      // 5c. Active live village mini-emergency ("Březenská bleskovka")
+      const zoneEvent =
+        activeLiveEvent &&
+        activeLiveEvent.zoneId === (md.zoneId ?? 'velke_brezno') &&
+        completedEventIdRef.current !== activeLiveEvent.id
+          ? activeLiveEvent
+          : null;
+      if (zoneEvent && gs.phase === 'playing') {
+        drawLiveEvent(ctx, zoneEvent, sim.time);
+      }
 
       // 6. Hidden sparkling collectibles (strictly filtered to current zone)
       for (const col of zCollectibles) {
@@ -827,7 +1118,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               playerDirRef.current,
               isMoving,
               gs.onBike,
-              sim.time
+              sim.time,
+              isBoosting,
+              { hat: gs.equippedHat, glasses: gs.equippedGlasses }
             ),
         });
       }
@@ -835,14 +1128,37 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       drawables.sort((a, b) => a.y - b.y);
       for (const d of drawables) d.draw();
 
-      // 8. Swaying trees, waving flags, chimney smoke, street signs & atmospheric glaze
+      // 7b. Subtle glowing golden breadcrumb arrow orbiting player toward liveEvent OR active quest target
+      if (gs.phase === 'playing' && !isPaused) {
+        const breadcrumbTarget = zoneEvent
+          ? { pos: getLiveEventDrawPos(zoneEvent, sim.time), isEvent: true }
+          : (() => {
+              const qt = resolveActiveTargetInfo(gs, md, npcs, localPinnedNpcIdRef.current);
+              return qt ? { pos: qt.targetPos, isEvent: false } : null;
+            })();
+        if (breadcrumbTarget) {
+          drawBreadcrumbArrow(
+            ctx,
+            playerPosRef.current,
+            breadcrumbTarget.pos,
+            sim.time,
+            breadcrumbTarget.isEvent
+          );
+        }
+      }
+
+      // 7c. Butterflies & golden-hour fireflies
+      sim.drawButterfliesAndFireflies(ctx, gs.timeOfDay);
+
+      // 8. Swaying trees, waving flags, chimney smoke, cloud shadows, street signs & atmospheric glaze
       renderer.drawForegroundWorld(ctx, md, gs.timeOfDay, sim.time, safeLeft, safeTop, safeVisW, safeVisH);
 
-      // 9. Speech bubbles crisp above trees & tint (using exact zoomed transform)
+      // 9. Crisp FX particles, floating reward text & speech bubbles above trees/tint
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.translate(vw / 2 - camCenterX * zoom, vh / 2 - camCenterY * zoom);
       ctx.scale(zoom, zoom);
+      sim.drawFxParticlesAndText(ctx);
       sim.drawBubbles(ctx, npcs);
       ctx.restore();
 
@@ -905,6 +1221,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           return;
         }
       }
+    }
+
+    // Single tap/click on a friendly dog or duck (<= 48 px)
+    const hitAnimal = simRef.current?.getAnimalAtPoint(wx, wy, ANIMAL_TAP_RADIUS) ?? null;
+    if (hitAnimal) {
+      if (hitAnimal.cooldown <= 0) {
+        setNpcPreviewId(null);
+        triggerAnimalInteract(hitAnimal.id);
+      }
+      return;
     }
 
     let hitNpc: NpcId | null = null;
@@ -1080,7 +1406,52 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           0%, 100% { box-shadow: 0 8px 24px rgba(45, 107, 78, 0.34), 0 0 0 0 rgba(242, 184, 48, 0.55); transform: scale(1); }
           50% { box-shadow: 0 10px 28px rgba(45, 107, 78, 0.42), 0 0 0 8px rgba(242, 184, 48, 0); transform: scale(1.045); }
         }
+        @keyframes vbCameraFlash {
+          0% { opacity: 0.94; }
+          100% { opacity: 0; }
+        }
+        .camera-flash {
+          position: absolute;
+          inset: 0;
+          background: #ffffff;
+          pointer-events: none;
+          z-index: 40;
+          animation: vbCameraFlash 180ms ease-out forwards;
+        }
+        .canvas-action-cluster {
+          position: absolute;
+          display: flex;
+          flex-direction: column;
+          align-items: flex-end;
+          gap: 8px;
+          pointer-events: none;
+          z-index: 12;
+        }
+        .canvas-action-btn {
+          position: relative;
+          border-radius: 50%;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          background: rgba(255, 250, 236, 0.9);
+          border: 2px solid rgba(130, 96, 52, 0.45);
+          box-shadow: 0 6px 18px rgba(36, 28, 16, 0.22);
+          color: #2d2418;
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+          cursor: pointer;
+          pointer-events: auto;
+          padding: 0;
+          touch-action: none;
+          user-select: none;
+          transition: transform 90ms ease, background 120ms ease, border-color 120ms ease;
+        }
+        .canvas-action-btn:active {
+          transform: scale(0.93);
+        }
       `}</style>
+
+      {cameraFlash && <div className="camera-flash" aria-hidden="true" />}
 
       <canvas
         ref={canvasRef}
@@ -1365,7 +1736,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           style={{
             position: 'absolute',
             left: '50%',
-            bottom: 84,
+            bottom: 146,
             transform: 'translateX(-50%)',
             display: 'inline-flex',
             alignItems: 'center',
@@ -1406,42 +1777,126 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         </button>
       )}
 
-      {/* Compact Camera Recenter Button (bottom-right above safe area, never overlaps joystick or minimap) */}
+      {/* Clean Ergonomic Bottom-Right Utility Cluster: 📸 Camera, ⚡ Boost (with SVG stamina arc), 🎯 Recenter */}
       {!paused && gameState.phase === 'playing' && (
-        <button
-          type="button"
-          title="Vycentrovat kameru"
-          aria-label="Vycentrovat kameru"
+        <div
+          className="canvas-action-cluster"
           onPointerDown={stopControlEvent}
-          onClick={(e) => {
-            e.stopPropagation();
-            handleRecenter();
-          }}
           style={{
-            position: 'absolute',
-            right: isTouchMode ? 'max(16px, env(safe-area-inset-right))' : 20,
-            bottom: isTouchMode ? 'max(162px, calc(env(safe-area-inset-bottom) + 162px))' : 84,
-            width: isTouchMode ? 42 : 40,
-            height: isTouchMode ? 42 : 40,
-            borderRadius: '50%',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: 18,
-            background: 'rgba(255, 250, 236, 0.9)',
-            border: '2px solid rgba(130, 96, 52, 0.45)',
-            boxShadow: '0 6px 18px rgba(36, 28, 16, 0.22)',
-            color: '#2d2418',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)',
-            cursor: 'pointer',
-            zIndex: 11,
-            padding: 0,
-            touchAction: 'none',
+            right: isTouchMode ? 'max(14px, env(safe-area-inset-right))' : 20,
+            bottom: isTouchMode ? 'max(100px, calc(env(safe-area-inset-bottom) + 100px))' : 84,
           }}
         >
-          🎯
-        </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              type="button"
+              className="canvas-action-btn"
+              title="Vyfotit momentku (C)"
+              aria-label="Vyfotit momentku"
+              onClick={(e) => {
+                e.stopPropagation();
+                capturePolaroid();
+              }}
+              style={{
+                width: isTouchMode ? 40 : 40,
+                height: isTouchMode ? 40 : 40,
+                fontSize: 18,
+              }}
+            >
+              📸
+            </button>
+
+            <button
+              type="button"
+              className="canvas-action-btn"
+              title="Turbo Boost (Shift)"
+              aria-label="Turbo Boost"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                boostBtnRef.current = true;
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // ignore
+                }
+              }}
+              onPointerUp={(e) => {
+                e.stopPropagation();
+                boostBtnRef.current = false;
+              }}
+              onPointerCancel={(e) => {
+                e.stopPropagation();
+                boostBtnRef.current = false;
+              }}
+              onLostPointerCapture={() => {
+                boostBtnRef.current = false;
+              }}
+              onContextMenu={(e) => e.preventDefault()}
+              style={{
+                width: 44,
+                height: 44,
+                fontSize: 19,
+                background: isBoostingUi
+                  ? 'linear-gradient(145deg, #fef08a 0%, #facc15 100%)'
+                  : 'rgba(255, 250, 236, 0.9)',
+                borderColor: isBoostingUi ? '#b45309' : 'rgba(130, 96, 52, 0.45)',
+              }}
+            >
+              <svg
+                width={44}
+                height={44}
+                viewBox="0 0 44 44"
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  inset: -2,
+                  transform: 'rotate(-90deg)',
+                  pointerEvents: 'none',
+                }}
+              >
+                <circle
+                  cx={22}
+                  cy={22}
+                  r={19}
+                  fill="none"
+                  stroke="rgba(180, 130, 40, 0.22)"
+                  strokeWidth={3}
+                />
+                <circle
+                  cx={22}
+                  cy={22}
+                  r={19}
+                  fill="none"
+                  stroke={staminaPct < 20 ? '#ef4444' : isBoostingUi ? '#d97706' : '#16a34a'}
+                  strokeWidth={3}
+                  strokeLinecap="round"
+                  strokeDasharray={2 * Math.PI * 19}
+                  strokeDashoffset={(2 * Math.PI * 19) * (1 - staminaPct / 100)}
+                />
+              </svg>
+              <span style={{ position: 'relative', zIndex: 1 }}>⚡</span>
+            </button>
+
+            <button
+              type="button"
+              className="canvas-action-btn"
+              title="Vycentrovat kameru"
+              aria-label="Vycentrovat kameru"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleRecenter();
+              }}
+              style={{
+                width: isTouchMode ? 40 : 40,
+                height: isTouchMode ? 40 : 40,
+                fontSize: 18,
+              }}
+            >
+              🎯
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Mobile / Touch: Virtual Analog Joystick (bottom-left) */}
@@ -1577,12 +2032,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           }}
         >
           {/* Short label pill right above active interaction cluster */}
-          {prompt && (
+          {prompt && !npcPreviewId && (
             <div
               style={{
                 position: 'absolute',
                 right: 0,
-                bottom: 122,
+                bottom: 130,
                 maxWidth: 168,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -1708,7 +2163,8 @@ function findNearestInteractable(
   mapData: WorldMapData,
   npcPositions: Partial<Record<NpcId, Vec2>>,
   zoneCollectibles: CollectibleDef[],
-  collectiblesFound: CollectibleId[]
+  collectiblesFound: CollectibleId[],
+  nearestAnimal?: FriendlyAnimal | null
 ): PromptState | null {
   let bestDist = Infinity;
   let best: PromptState | null = null;
@@ -1744,6 +2200,20 @@ function findNearestInteractable(
     }
   }
 
+  if (nearestAnimal && nearestAnimal.cooldown <= 0) {
+    const ad = Math.hypot(playerPos.x - nearestAnimal.pos.x, playerPos.y - nearestAnimal.pos.y);
+    if (ad <= INTERACT_ANIMAL_DIST && ad < bestDist) {
+      bestDist = ad;
+      best = {
+        kind: 'animal',
+        id: nearestAnimal.id,
+        label: nearestAnimal.kind === 'dog' ? '🐶 Pohladit pejska' : '🦆 Nakrmit kachny',
+        icon: nearestAnimal.kind === 'dog' ? '🐶' : '🦆',
+        animalKind: nearestAnimal.kind,
+      };
+    }
+  }
+
   for (const id of Object.keys(npcPositions) as NpcId[]) {
     const np = npcPositions[id];
     if (!np) continue;
@@ -1765,18 +2235,12 @@ function findNearestInteractable(
   return best;
 }
 
-function computeEdgeCompass(
+function resolveActiveTargetInfo(
   gs: GameState,
   mapData: WorldMapData,
   npcPositions: Partial<Record<NpcId, Vec2>>,
-  camCenterX: number,
-  camCenterY: number,
-  viewW: number,
-  viewH: number,
-  zoom: number,
-  isTouchMode: boolean,
   localPinnedNpcId: NpcId | null
-): CompassState | null {
+): { targetPos: Vec2; label: string; icon: string } | null {
   let targetPos: Vec2 | null = null;
   let label = '';
   let icon = '⭐';
@@ -1797,7 +2261,6 @@ function computeEdgeCompass(
     label = npc.name;
     icon = LANDMARKS[npc.landmarkId]?.icon ?? '⭐';
   } else {
-    // Prefer explicit activeQuestId
     const activeQ = gs.activeQuestId ? QUESTS[gs.activeQuestId] : null;
     if (activeQ && gs.quests[activeQ.id]?.status !== 'completed') {
       const st = gs.quests[activeQ.id].status;
@@ -1833,7 +2296,6 @@ function computeEdgeCompass(
         }
       }
     } else {
-      // Fallback to next ready or available quest giver in current zone first, then cross-zone portal
       const order = Object.keys(QUESTS) as QuestId[];
       const localNextQ =
         order.find((id) => QUESTS[id].zoneId === zoneId && gs.quests[id]?.status === 'ready') ??
@@ -1861,7 +2323,24 @@ function computeEdgeCompass(
     }
   }
 
-  if (!targetPos) return null;
+  return targetPos ? { targetPos, label, icon } : null;
+}
+
+function computeEdgeCompass(
+  gs: GameState,
+  mapData: WorldMapData,
+  npcPositions: Partial<Record<NpcId, Vec2>>,
+  camCenterX: number,
+  camCenterY: number,
+  viewW: number,
+  viewH: number,
+  zoom: number,
+  isTouchMode: boolean,
+  localPinnedNpcId: NpcId | null
+): CompassState | null {
+  const info = resolveActiveTargetInfo(gs, mapData, npcPositions, localPinnedNpcId);
+  if (!info) return null;
+  const { targetPos, label, icon } = info;
 
   // Screen coordinates of target using zoomed viewport bounds (halfW = vw / zoom / 2)
   const halfW = viewW / zoom / 2;
@@ -1872,8 +2351,8 @@ function computeEdgeCompass(
   const sy = viewH / 2 + relY * zoom;
 
   const marginX = isTouchMode ? 18 : 26;
-  const marginTop = isTouchMode ? 156 : 96;
-  const marginBottom = isTouchMode ? 174 : 104;
+  const marginTop = isTouchMode ? 178 : 102;
+  const marginBottom = isTouchMode ? 202 : 162;
 
   // Hide compass if target is already comfortably inside visible zoomed viewport
   const padX = isTouchMode ? 44 / zoom : 56 / zoom;

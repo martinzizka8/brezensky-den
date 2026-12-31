@@ -2137,59 +2137,64 @@ export class WorldRenderer {
     const cx = fp.x + fp.w / 2;
     ctx.save();
 
-    // Concrete halt platform
-    ctx.fillStyle = '#cbc4b4';
-    roundRect(ctx, fp.x - 14, fp.y - 8, fp.w + 28, fp.h + 18, 6);
+    // Paved municipal square
+    ctx.fillStyle = '#ddd3c0';
+    roundRect(ctx, fp.x - 16, fp.y - 8, fp.w + 32, fp.h + 24, 8);
     ctx.fill();
-    ctx.strokeStyle = '#ece6d4';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(fp.x - 10, fp.y + 2);
-    ctx.lineTo(fp.x + fp.w + 10, fp.y + 2);
-    ctx.stroke();
-
-    // Shelter shadow
-    ctx.fillStyle = 'rgba(42, 46, 36, 0.25)';
-    roundRect(ctx, fp.x + 12 + shDx, fp.y + 12 + shDy, fp.w - 24, fp.h - 24, 4);
-    ctx.fill();
-
-    // Classic Czech halt shelter (cream walls + blue-gray roof)
-    ctx.fillStyle = '#f2ebd8';
-    roundRect(ctx, fp.x + 12, fp.y + 18, fp.w - 24, fp.h - 30, 3);
-    ctx.fill();
-    ctx.strokeStyle = '#6c757d';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-    ctx.fillStyle = '#3b5978';
-    roundRect(ctx, fp.x + 6, fp.y + 8, fp.w - 12, 22, 3);
-    ctx.fill();
-    ctx.strokeStyle = '#1e354d';
+    ctx.strokeStyle = '#b9ad97';
     ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // Wooden waiting bench & yellow timetable board
-    ctx.fillStyle = '#9c6a38';
-    ctx.fillRect(cx - 26, fp.y + fp.h - 10, 26, 6);
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(cx + 12, fp.y + fp.h - 20, 12, 14);
-    ctx.strokeStyle = '#713f12';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(cx + 12, fp.y + fp.h - 20, 12, 14);
-
-    // Classic blue-white ČD halt plaque
-    ctx.fillStyle = '#1d4f9c';
-    roundRect(ctx, cx - 38, fp.y + 12, 76, 15, 3);
+    // Building shadow
+    ctx.fillStyle = 'rgba(42, 46, 36, 0.24)';
+    roundRect(ctx, fp.x + 6 + shDx, fp.y + 8 + shDy, fp.w - 12, fp.h - 14, 5);
     ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.4;
+
+    // Obecní úřad Povrly (Mírová 165/7) — stately cream & blue-slate Czech town hall
+    ctx.fillStyle = '#f5eedc';
+    roundRect(ctx, fp.x + 6, fp.y + 12, fp.w - 12, fp.h - 18, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#756858';
+    ctx.lineWidth = 1.8;
     ctx.stroke();
+
+    // Terracotta hipped roof
+    ctx.fillStyle = '#a84732';
+    ctx.beginPath();
+    ctx.moveTo(fp.x + 2, fp.y + 18);
+    ctx.lineTo(fp.x + 14, fp.y + 2);
+    ctx.lineTo(fp.x + fp.w - 14, fp.y + 2);
+    ctx.lineTo(fp.x + fp.w - 2, fp.y + 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#702d1e';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Windows
+    ctx.fillStyle = '#335c81';
+    for (let i = 0; i < 4; i++) {
+      const wx = fp.x + 18 + i * ((fp.w - 36 - 10) / 3);
+      ctx.fillRect(wx, fp.y + 24, 10, 13);
+      ctx.strokeStyle = '#f5eedc';
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(wx, fp.y + 24, 10, 13);
+    }
+
+    // Entry arch & coat of arms plaque
+    ctx.fillStyle = '#5c4028';
+    roundRect(ctx, cx - 8, fp.y + fp.h - 24, 16, 18, 5);
+    ctx.fill();
+    ctx.fillStyle = '#1d4f9c';
+    roundRect(ctx, cx - 34, fp.y + 4, 68, 13, 3);
+    ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 8.5px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '800 7.5px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('NEŠTĚDICE', cx, fp.y + 19.5);
+    ctx.fillText('MÍROVÁ 165/7', cx, fp.y + 10.5);
 
-    this.drawBuildingBadge(ctx, cx, fp.y - 18, 'NEŠTĚDICE ŽST.', '#1d4f9c');
+    this.drawBuildingBadge(ctx, cx, fp.y - 18, 'OBECNÍ ÚŘAD POVRLY', '#1d4ed8');
     ctx.restore();
   }
 
@@ -3334,8 +3339,29 @@ export class WorldRenderer {
     }
   }
 
-  // Animated Řeka Labe drawn BEFORE boats/ferry so boats float cleanly on top!
+  // Animated Řeka Labe + inland pond sun-glints drawn BEFORE boats/ferry/ducks!
   public drawRiver(ctx: CanvasRenderingContext2D, mapData: WorldMapData, time: number) {
+    // Shimmering sparkles on inland ponds (Zubrnice, Valtířov, Zámecký park)
+    const ponds = getInlandWaterPolygons(mapData);
+    for (let pi = 0; pi < ponds.length; pi++) {
+      const pond = ponds[pi];
+      const b = getPolygonBounds(pond.points);
+      if (b.w < 18 || b.h < 18) continue;
+      ctx.save();
+      tracePoly(ctx, pond.points);
+      ctx.clip();
+      for (let s = 0; s < 5; s++) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 2.8 + pi * 1.9 + s * 2.1);
+        const sx = b.minX + b.w * (0.2 + ((s * 29 + pi * 13) % 62) / 100);
+        const sy = b.minY + b.h * (0.22 + ((s * 41 + pi * 7) % 56) / 100);
+        ctx.fillStyle = `rgba(255, 252, 224, ${pulse * 0.6})`;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 2.5 + pulse * 2.8, 1.2, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     const riverPts = getLabeRiverPoints(mapData);
     if (!riverPts || riverPts.length < 3) return;
     ctx.save();
@@ -3403,17 +3429,34 @@ export class WorldRenderer {
       ctx.stroke();
     }
 
-    // Dancing golden sun glints inside the diagonal channel
-    for (let i = 0; i < 34; i++) {
-      const gx = 200 + ((i * 179 + 43) % Math.max(200, mapData.width - 240));
+    // Dancing golden sun glints & crisp 4-point sparkles inside the diagonal channel
+    for (let i = 0; i < 44; i++) {
+      const gx = 160 + ((i * 157 + 43) % Math.max(200, mapData.width - 200));
       const northY = getLabeNorthY(mapData, gx);
       const southY = getLabeShoreY(mapData, gx);
-      const gy = northY + (southY - northY) * (0.15 + ((i * 37) % 70) / 100);
+      const gy = northY + (southY - northY) * (0.14 + ((i * 37) % 72) / 100);
       const pulse = 0.5 + 0.5 * Math.sin(time * 3.1 + i * 2.3);
-      ctx.fillStyle = `rgba(255, 249, 214, ${pulse * 0.45})`;
+      ctx.fillStyle = `rgba(255, 249, 214, ${pulse * 0.48})`;
       ctx.beginPath();
       ctx.ellipse(gx, gy, 5 + pulse * 4, 1.8, flowAngle, 0, Math.PI * 2);
       ctx.fill();
+
+      // Crisp 4-point water diamond sparkle on alternating glints
+      if (i % 3 === 0 && pulse > 0.55) {
+        const sr = 2.8 + (pulse - 0.55) * 9;
+        ctx.fillStyle = `rgba(255, 255, 240, ${(pulse - 0.45) * 1.4})`;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - sr);
+        ctx.lineTo(gx + sr * 0.28, gy - sr * 0.28);
+        ctx.lineTo(gx + sr, gy);
+        ctx.lineTo(gx + sr * 0.28, gy + sr * 0.28);
+        ctx.lineTo(gx, gy + sr);
+        ctx.lineTo(gx - sr * 0.28, gy + sr * 0.28);
+        ctx.lineTo(gx - sr, gy);
+        ctx.lineTo(gx - sr * 0.28, gy - sr * 0.28);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     ctx.restore();
 
@@ -3631,6 +3674,16 @@ export class WorldRenderer {
       this.drawTouristSignpost(ctx, sp.x, sp.y, sp.text, sp.sub);
     }
 
+    // 5a. Extra real-world station/inn plaques (Valtířov žst., Neštědice žst., Nádraží Povrly, U Pernekrů)
+    if (mapData.extraMarks && mapData.extraMarks.length > 0) {
+      for (const em of mapData.extraMarks) {
+        if (em.x < camX - 160 || em.x > camX + viewW + 160 || em.y < camY - 80 || em.y > camY + viewH + 80) {
+          continue;
+        }
+        this.drawBuildingBadge(ctx, em.x, em.y, `${em.icon ? em.icon + ' ' : ''}${em.text}`, '#1d4f9c');
+      }
+    }
+
     // 5b. Animated Golden-Hour Lighting (warm windows, street lamp pools, festoon lights at Zámek)
     if (timeOfDay === 'odpoledne' || timeOfDay === 'zlata') {
       this.drawGoldenHourLights(ctx, mapData, timeOfDay, time, camX, camY, viewW, viewH);
@@ -3650,6 +3703,9 @@ export class WorldRenderer {
         this.drawPortalSignpost(ctx, portal.pos.x, portal.pos.y, portal.icon, portal.label, portal.sublabel, time);
       }
     }
+
+    // 5d. Slow drifting summer cloud shadows across the valley
+    this.drawCloudShadows(ctx, mapData, time, camX, camY, viewW, viewH);
 
     // 6. Subtle dynamic time-of-day atmospheric tint + warm soft vignette
     ctx.save();
@@ -3675,6 +3731,45 @@ export class WorldRenderer {
     );
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, dprW, dprH);
+    ctx.restore();
+  }
+
+  private drawCloudShadows(
+    ctx: CanvasRenderingContext2D,
+    mapData: WorldMapData,
+    time: number,
+    camX: number,
+    camY: number,
+    viewW: number,
+    viewH: number
+  ) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(28, 48, 66, 0.06)';
+    const spanW = mapData.width + 900;
+    const spanH = mapData.height + 600;
+    const cloudCount = 6;
+    for (let i = 0; i < cloudCount; i++) {
+      const seed = i * 371.7 + 91.3;
+      const speedX = 11 + (i % 3) * 4.5;
+      const speedY = 3.2 + (i % 2) * 1.6;
+      const cx = (((seed * 5.3 + time * speedX) % spanW) + spanW) % spanW - 450;
+      const cy = (((seed * 3.1 + time * speedY) % spanH) + spanH) % spanH - 300;
+      const rx = 180 + (i % 3) * 65;
+      const ry = 86 + ((i + 1) % 3) * 28;
+      if (
+        cx + rx * 1.6 < camX ||
+        cx - rx * 1.6 > camX + viewW ||
+        cy + ry * 1.6 < camY ||
+        cy - ry * 1.6 > camY + viewH
+      ) {
+        continue;
+      }
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, -0.18, 0, Math.PI * 2);
+      ctx.ellipse(cx + rx * 0.42, cy - ry * 0.28, rx * 0.68, ry * 0.72, -0.12, 0, Math.PI * 2);
+      ctx.ellipse(cx - rx * 0.45, cy + ry * 0.16, rx * 0.62, ry * 0.66, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 

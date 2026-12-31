@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  AchievementId,
   ActiveDialogue,
   CollectibleId,
   DialogueChoice,
@@ -7,16 +8,27 @@ import type {
   HeroId,
   InventoryItemId,
   LandmarkId,
+  LiveEventKind,
+  LiveEventState,
   MiniGameId,
   NpcId,
+  PlayerFunStats,
+  PolaroidPhoto,
   QuestId,
   RadioVariantId,
+  ShopItemId,
   TimeOfDay,
   ToastMessage,
   Vec2,
   ZoneId,
 } from './types/game';
-import { ZONES, getZoneForLandmark, getZoneMap } from './data/zoneMaps';
+import { ZONES, getArrivalSpawn, getZoneForLandmark, getZoneMap } from './data/zoneMaps';
+import {
+  ACHIEVEMENTS,
+  SHOP_ITEMS,
+  buildPhotoCaption,
+  getRankForFame,
+} from './data/funContent';
 import {
   COLLECTIBLES,
   ITEMS,
@@ -37,9 +49,14 @@ import { DialogueModal } from './components/DialogueModal';
 import { MapAndJournalModal, type JournalTab } from './components/MapAndJournalModal';
 import { MiniGameHost } from './components/minigames/MiniGameHost';
 import { EndingModal } from './components/EndingModal';
+import { ShopModal } from './components/ShopModal';
+import { PolaroidToast } from './components/PolaroidToast';
 
 const SAVE_KEY = 'velke-brezno-save-v1';
-const CURRENT_MAP_VERSION = 9;
+const CURRENT_MAP_VERSION = 10;
+const LIVE_EVENT_INITIAL_DELAY_MS = 18_000;
+const LIVE_EVENT_REPEAT_DELAY_MS = 48_000;
+const LIVE_EVENT_DURATION_MS = 45_000;
 type SavedGamePayload = GameState & { mapVersion?: number };
 const SIDE_QUESTS: QuestId[] = [
   'q_babicka',
@@ -142,6 +159,22 @@ function loadSavedGame(): GameState | null {
       ferryZeroSplash: Boolean(parsed.records?.ferryZeroSplash),
     };
 
+    const safeStats: PlayerFunStats = {
+      ducksFed: 0,
+      dogsPetted: 0,
+      streetGoals: 0,
+      eventsWon: 0,
+      photosTaken: 0,
+      ...(parsed.stats ?? {}),
+    };
+
+    const safePhotos: PolaroidPhoto[] = Array.isArray(parsed.photos)
+      ? parsed.photos.slice(0, 10)
+      : [];
+
+    const safeHat: 'none' | 'cap' | 'crown' =
+      parsed.equippedHat === 'cap' || parsed.equippedHat === 'crown' ? parsed.equippedHat : 'none';
+
     const zoneMap = getZoneMap(safeZone);
     const outOfBounds =
       parsed.playerPos.x < 0 ||
@@ -155,6 +188,14 @@ function loadSavedGame(): GameState | null {
       visitedZones: safeVisited,
       records: safeRecords,
       quests: mergedQuests,
+      coins: typeof parsed.coins === 'number' ? parsed.coins : 5,
+      fame: typeof parsed.fame === 'number' ? parsed.fame : 0,
+      ownedShopItems: Array.isArray(parsed.ownedShopItems) ? parsed.ownedShopItems : [],
+      equippedHat: safeHat,
+      equippedGlasses: Boolean(parsed.equippedGlasses),
+      achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
+      stats: safeStats,
+      photos: safePhotos,
     };
 
     if (parsed.mapVersion !== CURRENT_MAP_VERSION || outOfBounds) {
@@ -210,6 +251,150 @@ function formatSecondsCs(ms: number): string {
   return `${(ms / 1000).toFixed(2).replace('.', ',')} s`;
 }
 
+let liveEventSeq = 0;
+
+function pickLiveEventForZone(zoneId: ZoneId): LiveEventState {
+  liveEventSeq += 1;
+  const zoneMap = getZoneMap(zoneId);
+  const anchorList = Object.values(zoneMap.anchors).filter((a): a is NonNullable<typeof a> =>
+    Boolean(a),
+  );
+
+  const clampPos = (p: Vec2): Vec2 => ({
+    x: Math.max(96, Math.min(zoneMap.width - 96, Math.round(p.x))),
+    y: Math.max(96, Math.min(zoneMap.height - 96, Math.round(p.y))),
+  });
+
+  const roadPoint = (): Vec2 => {
+    const candidateRoads = zoneMap.roads.filter((r) => r.points.length >= 2);
+    if (candidateRoads.length > 0) {
+      const road = candidateRoads[Math.floor(Math.random() * candidateRoads.length)];
+      const mid = road.points[Math.floor(road.points.length / 2)];
+      return clampPos(mid);
+    }
+    if (anchorList.length > 0) {
+      const a = anchorList[Math.floor(Math.random() * anchorList.length)];
+      return clampPos(a.interactPos);
+    }
+    return clampPos({ x: zoneMap.width * 0.5, y: zoneMap.height * 0.5 });
+  };
+
+  const anchorPos = (preferredIds: LandmarkId[]): Vec2 => {
+    for (const id of preferredIds) {
+      const a = zoneMap.anchors[id];
+      if (a) return clampPos({ x: a.interactPos.x + 28, y: a.interactPos.y + 12 });
+    }
+    return roadPoint();
+  };
+
+  const templates: Record<
+    LiveEventKind,
+    {
+      title: string;
+      subtitle: string;
+      icon: string;
+      rewardCoins: number;
+      rewardFame: number;
+      preferred: LandmarkId[];
+    }
+  > = {
+    runaway_peacock: {
+      title: 'Utekl páv Ferdinand!',
+      subtitle: 'Dohonit a pohladit u parku',
+      icon: '🦚',
+      rewardCoins: 10,
+      rewardFame: 30,
+      preferred: ['zamek', 'zubrnice_skanzen', 'valtirov_hrobka', 'povrly_kozivrch'],
+    },
+    fresh_pastries: {
+      title: 'Čerstvé koláče vytaženy!',
+      subtitle: 'Stihni voňavý balíček včas',
+      icon: '🥐',
+      rewardCoins: 8,
+      rewardFame: 25,
+      preferred: ['coop', 'babicka', 'valtirov_kopecek', 'zubrnice_skanzen', 'povrly_nestedice'],
+    },
+    lost_balloon: {
+      title: 'Zatoulaný pouťový balónek',
+      subtitle: 'Chyť ho dřív, než uletí',
+      icon: '🎈',
+      rewardCoins: 9,
+      rewardFame: 25,
+      preferred: ['jiskra', 'privoz', 'valtirov_piskovna', 'povrly_privoz', 'zubrnice_nadrazi'],
+    },
+    golden_photo: {
+      title: 'Zlatý okamžik pro fotku',
+      subtitle: 'Zastav se u vyhlídky na snímek',
+      icon: '📸',
+      rewardCoins: 12,
+      rewardFame: 35,
+      preferred: ['privoz', 'povrly_kozivrch', 'valtirov_piskovna', 'zubrnice_kostel', 'pivovar'],
+    },
+  };
+
+  const pool: LiveEventKind[] =
+    zoneId === 'velke_brezno'
+      ? ['runaway_peacock', 'fresh_pastries', 'lost_balloon', 'golden_photo']
+      : ['fresh_pastries', 'lost_balloon', 'golden_photo'];
+
+  const kind = pool[Math.floor(Math.random() * pool.length)];
+  const tpl = templates[kind];
+  const pos = Math.random() < 0.72 ? anchorPos(tpl.preferred) : roadPoint();
+
+  return {
+    id: `ev-${Date.now()}-${liveEventSeq}`,
+    kind,
+    zoneId,
+    title: tpl.title,
+    subtitle: tpl.subtitle,
+    icon: tpl.icon,
+    pos,
+    rewardCoins: tpl.rewardCoins,
+    rewardFame: tpl.rewardFame,
+    expiresAt: Date.now() + LIVE_EVENT_DURATION_MS,
+  };
+}
+
+function findNearestLandmarkId(zoneId: ZoneId, pos: Vec2): LandmarkId | null {
+  const zoneMap = getZoneMap(zoneId);
+  let bestId: LandmarkId | null = null;
+  let bestDist = Infinity;
+  for (const id of Object.keys(zoneMap.anchors) as LandmarkId[]) {
+    const a = zoneMap.anchors[id];
+    if (!a) continue;
+    const d = Math.hypot(a.pos.x - pos.x, a.pos.y - pos.y);
+    if (d < bestDist) {
+      bestDist = d;
+      bestId = id;
+    }
+  }
+  return bestDist <= 380 ? bestId : null;
+}
+
+function persistSaveSafely(payload: SavedGamePayload): boolean {
+  try {
+    window.localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+    return true;
+  } catch {
+    try {
+      const trimmed: SavedGamePayload = {
+        ...payload,
+        photos: payload.photos.slice(0, Math.max(0, payload.photos.length - 4)),
+      };
+      window.localStorage.setItem(SAVE_KEY, JSON.stringify(trimmed));
+      return true;
+    } catch {
+      try {
+        const noPhotos: SavedGamePayload = { ...payload, photos: [] };
+        window.localStorage.setItem(SAVE_KEY, JSON.stringify(noPhotos));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+}
+
 export default function App() {
   const [selectedHero, setSelectedHero] = useState<HeroId>('matej');
   const [savedSnapshot, setSavedSnapshot] = useState<GameState | null>(() => loadSavedGame());
@@ -219,6 +404,11 @@ export default function App() {
   }));
   const [dialogue, setDialogue] = useState<ActiveDialogue | null>(null);
   const [journalTab, setJournalTab] = useState<JournalTab | null>(null);
+  const [postcardInitialView, setPostcardInitialView] = useState<'postcards' | 'album'>('postcards');
+  const [shopOpen, setShopOpen] = useState(false);
+  const [activeLiveEvent, setActiveLiveEvent] = useState<LiveEventState | null>(null);
+  const [latestPhoto, setLatestPhoto] = useState<PolaroidPhoto | null>(null);
+  const [celebrationNonce, setCelebrationNonce] = useState(0);
   const [activeMiniGame, setActiveMiniGame] = useState<{
     miniGame: MiniGameId;
     questId: QuestId;
@@ -238,6 +428,10 @@ export default function App() {
   const toastCounter = useRef(0);
   const lastToastRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
   const teleportNonceRef = useRef(0);
+  const hasSpawnedFirstEventRef = useRef(false);
+  const seenAchievementsRef = useRef<Set<AchievementId>>(new Set());
+  const seenRankLevelRef = useRef<number>(1);
+  const liveEventSpawnTimerRef = useRef<number | null>(null);
 
   const pushToast = useCallback(
     (title: string, body: string | undefined, icon: string, kind: ToastMessage['kind'] = 'info') => {
@@ -257,26 +451,192 @@ export default function App() {
     [],
   );
 
-  // Autosave when playing or ending
+  // Keep sound engine synced with current zone
+  useEffect(() => {
+    soundEngine.setZone(gameState.currentZone);
+  }, [gameState.currentZone]);
+
+  // Keep StrictMode-safe progress refs aligned with loaded/reset state
+  useEffect(() => {
+    const rankLevel = getRankForFame(gameState.fame).current.level;
+    if (rankLevel < seenRankLevelRef.current) {
+      seenRankLevelRef.current = rankLevel;
+    }
+    if (gameState.achievements.length === 0 && seenAchievementsRef.current.size > 0) {
+      seenAchievementsRef.current.clear();
+    }
+  }, [gameState.fame, gameState.achievements.length]);
+
+  // Auto-dismiss latest Polaroid toast after 4.5 s
+  useEffect(() => {
+    if (!latestPhoto) return undefined;
+    const timer = window.setTimeout(() => {
+      setLatestPhoto((prev) => (prev?.id === latestPhoto.id ? null : prev));
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [latestPhoto]);
+
+  // Autosave when playing or ending (quota-safe)
   useEffect(() => {
     if (gameState.phase === 'title') return;
-    try {
-      const payload: SavedGamePayload = { ...gameState, mapVersion: CURRENT_MAP_VERSION };
-      window.localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
-      setSavedSnapshot(gameState);
-    } catch {
-      // ignore storage errors
-    }
+    const payload: SavedGamePayload = { ...gameState, mapVersion: CURRENT_MAP_VERSION };
+    persistSaveSafely(payload);
+    setSavedSnapshot(gameState);
   }, [gameState]);
+
+  const isPaused = Boolean(
+    dialogue || journalTab || shopOpen || activeMiniGame || gameState.phase === 'ending',
+  );
+
+  // Live Event Scheduler ("⚡ Březenské bleskovky")
+  useEffect(() => {
+    if (liveEventSpawnTimerRef.current !== null) {
+      window.clearTimeout(liveEventSpawnTimerRef.current);
+      liveEventSpawnTimerRef.current = null;
+    }
+    if (gameState.phase !== 'playing' || isPaused || activeLiveEvent) {
+      return undefined;
+    }
+    const delayMs = hasSpawnedFirstEventRef.current
+      ? LIVE_EVENT_REPEAT_DELAY_MS
+      : LIVE_EVENT_INITIAL_DELAY_MS;
+    const zoneForSpawn = gameState.currentZone;
+    liveEventSpawnTimerRef.current = window.setTimeout(() => {
+      liveEventSpawnTimerRef.current = null;
+      hasSpawnedFirstEventRef.current = true;
+      const ev = pickLiveEventForZone(zoneForSpawn);
+      setActiveLiveEvent(ev);
+      soundEngine.playCollect();
+      pushToast(`⚡ Bleskovka: ${ev.title}`, `${ev.subtitle} (+${ev.rewardCoins} Kč)`, ev.icon, 'funny');
+    }, delayMs);
+
+    return () => {
+      if (liveEventSpawnTimerRef.current !== null) {
+        window.clearTimeout(liveEventSpawnTimerRef.current);
+        liveEventSpawnTimerRef.current = null;
+      }
+    };
+  }, [gameState.phase, gameState.currentZone, isPaused, activeLiveEvent, pushToast]);
+
+  // Auto-expire active live event cleanly
+  useEffect(() => {
+    if (!activeLiveEvent) return undefined;
+    const remaining = Math.max(0, activeLiveEvent.expiresAt - Date.now());
+    const timer = window.setTimeout(() => {
+      setActiveLiveEvent((prev) => (prev?.id === activeLiveEvent.id ? null : prev));
+    }, remaining + 50);
+    return () => window.clearTimeout(timer);
+  }, [activeLiveEvent]);
+
+  const triggerCelebration = useCallback(() => {
+    setCelebrationNonce((n) => n + 1);
+  }, []);
+
+  const grantRewardsAndCheckProgress = useCallback(
+    (
+      prev: GameState,
+      opts: {
+        coins?: number;
+        fame?: number;
+        statDelta?: Partial<PlayerFunStats>;
+        ownedShopItems?: ShopItemId[];
+      },
+    ): GameState => {
+      let nextCoins = prev.coins + (opts.coins ?? 0);
+      const nextFame = prev.fame + (opts.fame ?? 0);
+      const nextOwned = opts.ownedShopItems ?? prev.ownedShopItems;
+      const nextStats: PlayerFunStats = {
+        ducksFed: prev.stats.ducksFed + (opts.statDelta?.ducksFed ?? 0),
+        dogsPetted: prev.stats.dogsPetted + (opts.statDelta?.dogsPetted ?? 0),
+        streetGoals: prev.stats.streetGoals + (opts.statDelta?.streetGoals ?? 0),
+        eventsWon: prev.stats.eventsWon + (opts.statDelta?.eventsWon ?? 0),
+        photosTaken: prev.stats.photosTaken + (opts.statDelta?.photosTaken ?? 0),
+      };
+
+      const nextAchievements = [...prev.achievements];
+      const checks: Array<[AchievementId, boolean]> = [
+        ['duck_boss', nextStats.ducksFed >= 3],
+        ['dog_friend', nextStats.dogsPetted >= 3],
+        ['street_scorer', nextStats.streetGoals >= 1],
+        ['event_hunter', nextStats.eventsWon >= 2],
+        ['valley_reporter', nextStats.photosTaken >= 3],
+        ['local_patron', nextOwned.length >= 2],
+      ];
+
+      const newlyEarned: AchievementId[] = [];
+      for (const [id, ok] of checks) {
+        if (ok && !nextAchievements.includes(id)) {
+          nextAchievements.push(id);
+          nextCoins += 5;
+          if (!seenAchievementsRef.current.has(id)) {
+            seenAchievementsRef.current.add(id);
+            newlyEarned.push(id);
+          }
+        }
+      }
+
+      if (newlyEarned.length > 0) {
+        window.setTimeout(() => {
+          triggerCelebration();
+          soundEngine.playConfetti();
+          for (const achId of newlyEarned) {
+            const def = ACHIEVEMENTS.find((a) => a.id === achId);
+            if (def) {
+              pushToast(
+                `Úspěch odemčen: ${def.title}!`,
+                `${def.description} Bonus +5 Kč.`,
+                def.icon,
+                'postcard',
+              );
+            }
+          }
+        }, 80);
+      }
+
+      const prevRank = getRankForFame(prev.fame).current;
+      const nextRank = getRankForFame(nextFame).current;
+      if (nextRank.level > prevRank.level && nextRank.level > seenRankLevelRef.current) {
+        seenRankLevelRef.current = nextRank.level;
+        window.setTimeout(() => {
+          triggerCelebration();
+          soundEngine.playRankUp();
+          pushToast(
+            `Nová hodnost: ${nextRank.title}!`,
+            `Získali jste úroveň ${nextRank.level} Březenské slávy.`,
+            nextRank.icon,
+            'quest',
+          );
+        }, 160);
+      }
+
+      return {
+        ...prev,
+        coins: nextCoins,
+        fame: nextFame,
+        stats: nextStats,
+        ownedShopItems: nextOwned,
+        achievements: nextAchievements,
+      };
+    },
+    [pushToast, triggerCelebration],
+  );
 
   const startNewDay = useCallback(() => {
     soundEngine.unlock();
     soundEngine.playClick();
     soundEngine.startAmbience();
     const fresh = createInitialGameState(selectedHero);
+    soundEngine.setZone(fresh.currentZone);
+    hasSpawnedFirstEventRef.current = false;
+    seenAchievementsRef.current.clear();
+    seenRankLevelRef.current = getRankForFame(fresh.fame).current.level;
     setGameState(fresh);
     setDialogue(null);
     setJournalTab(null);
+    setPostcardInitialView('postcards');
+    setShopOpen(false);
+    setActiveLiveEvent(null);
+    setLatestPhoto(null);
     setActiveMiniGame(null);
     teleportNonceRef.current += 1;
     setTeleportTarget({
@@ -297,10 +657,18 @@ export default function App() {
     soundEngine.unlock();
     soundEngine.playClick();
     soundEngine.startAmbience();
+    soundEngine.setZone(loaded.currentZone);
+    hasSpawnedFirstEventRef.current = false;
+    seenAchievementsRef.current = new Set(loaded.achievements);
+    seenRankLevelRef.current = getRankForFame(loaded.fame).current.level;
     setSelectedHero(loaded.heroId);
     setGameState({ ...loaded, phase: 'playing' });
     setDialogue(null);
     setJournalTab(null);
+    setPostcardInitialView('postcards');
+    setShopOpen(false);
+    setActiveLiveEvent(null);
+    setLatestPhoto(null);
     setActiveMiniGame(null);
     teleportNonceRef.current += 1;
     setTeleportTarget({
@@ -380,7 +748,7 @@ export default function App() {
         };
       });
     },
-    [pushToast],
+    [gameState.currentZone, pushToast],
   );
 
   const handleCollectItem = useCallback(
@@ -398,7 +766,7 @@ export default function App() {
         };
       });
     },
-    [pushToast],
+    [gameState.currentZone, pushToast],
   );
 
   const handleInteractNpc = useCallback(
@@ -430,19 +798,24 @@ export default function App() {
         soundEngine.playClick();
       }
 
-      const spawnPos = getSafeZoneSpawn(targetZone);
       const spawnAnchorId = ZONES[targetZone].spawnAnchor;
+      const fromZone = gameState.currentZone;
+      const spawnPos = getArrivalSpawn(fromZone, targetZone);
       teleportNonceRef.current += 1;
       setTeleportTarget({ pos: spawnPos, nonce: teleportNonceRef.current });
+      setActiveLiveEvent((prev) => (prev && prev.zoneId !== targetZone ? null : prev));
 
-      setGameState((prev) => ({
-        ...prev,
-        currentZone: targetZone,
-        visitedZones: addUnique(prev.visitedZones, targetZone),
-        discoveredLandmarks: addUnique(prev.discoveredLandmarks, spawnAnchorId),
-        playerPos: spawnPos,
-        playerDir: { x: 0, y: 1 },
-      }));
+      setGameState((prev) => {
+        const nextSpawn = getArrivalSpawn(prev.currentZone, targetZone);
+        return {
+          ...prev,
+          currentZone: targetZone,
+          visitedZones: addUnique(prev.visitedZones, targetZone),
+          discoveredLandmarks: addUnique(prev.discoveredLandmarks, spawnAnchorId),
+          playerPos: nextSpawn,
+          playerDir: { x: 0, y: 1 },
+        };
+      });
       setJournalTab(null);
 
       if (targetZone === 'valtirov') {
@@ -475,7 +848,7 @@ export default function App() {
         );
       }
     },
-    [pushToast],
+    [gameState.currentZone, pushToast],
   );
 
   const handleFastTravel = useCallback(
@@ -501,6 +874,7 @@ export default function App() {
         pos: destPos,
         nonce: teleportNonceRef.current,
       });
+      setActiveLiveEvent((prev) => (prev && prev.zoneId !== targetZone ? null : prev));
       setGameState((prev) => ({
         ...prev,
         currentZone: targetZone,
@@ -527,7 +901,7 @@ export default function App() {
       }));
       pushToast('Sledovaný úkol změněn', QUESTS[questId].title, '🧭', 'quest');
     },
-    [pushToast],
+    [gameState.currentZone, pushToast],
   );
 
   const completeQuestState = useCallback(
@@ -563,7 +937,8 @@ export default function App() {
       const nextActive = pickNextActiveQuest(nextQuests);
 
       soundEngine.playQuestDone();
-      pushToast(`Úkol splněn: ${qDef.shortTitle}!`, qDef.rewardText, '🎉', 'quest');
+      triggerCelebration();
+      pushToast(`Úkol splněn: ${qDef.shortTitle}!`, `${qDef.rewardText} (+6 Kč, +35 slávy)`, '🎉', 'quest');
 
       const postcard = POSTCARDS[qDef.unlocksPostcard];
       if (postcard && !prev.unlockedPostcards.includes(qDef.unlocksPostcard)) {
@@ -589,18 +964,21 @@ export default function App() {
         }, 1400);
       }
 
-      return {
-        ...prev,
-        quests: nextQuests,
-        inventory: nextInventory,
-        unlockedPostcards: nextPostcards,
-        bikeUnlocked: nextBikeUnlocked,
-        onBike: nextOnBike,
-        timeOfDay: nextTime,
-        activeQuestId: nextActive,
-      };
+      return grantRewardsAndCheckProgress(
+        {
+          ...prev,
+          quests: nextQuests,
+          inventory: nextInventory,
+          unlockedPostcards: nextPostcards,
+          bikeUnlocked: nextBikeUnlocked,
+          onBike: nextOnBike,
+          timeOfDay: nextTime,
+          activeQuestId: nextActive,
+        },
+        { coins: 6, fame: 35 },
+      );
     },
-    [pushToast],
+    [pushToast, triggerCelebration, grantRewardsAndCheckProgress],
   );
 
   const handleDialogueChoice = useCallback(
@@ -967,6 +1345,147 @@ export default function App() {
     [activeMiniGame, pushToast],
   );
 
+  const handleEarnCoins = useCallback(
+    (coins: number, fame: number) => {
+      setGameState((prev) => grantRewardsAndCheckProgress(prev, { coins, fame }));
+    },
+    [grantRewardsAndCheckProgress],
+  );
+
+  const handleAnimalInteract = useCallback(
+    (kind: 'duck' | 'dog') => {
+      setGameState((prev) => {
+        const hasTreats = prev.ownedShopItems.includes('animal_treats');
+        const rewardCoins = hasTreats ? 4 : 2;
+        const statDelta: Partial<PlayerFunStats> =
+          kind === 'duck' ? { ducksFed: 1 } : { dogsPetted: 1 };
+        const nextCount = kind === 'duck' ? prev.stats.ducksFed + 1 : prev.stats.dogsPetted + 1;
+        if (nextCount === 1 || nextCount % 3 === 0) {
+          pushToast(
+            kind === 'duck' ? 'Kachny spokojeně kvákají!' : 'Pejsek vrtí ocáskem!',
+            `+${rewardCoins} Kč a +10 slávy${hasTreats ? ' (s pamlsky 2×!)' : ''}`,
+            kind === 'duck' ? '🦆' : '🐶',
+            'funny',
+          );
+        }
+        return grantRewardsAndCheckProgress(prev, {
+          coins: rewardCoins,
+          fame: 10,
+          statDelta,
+        });
+      });
+    },
+    [grantRewardsAndCheckProgress, pushToast],
+  );
+
+  const handleStreetGoal = useCallback(() => {
+    soundEngine.playGoal();
+    triggerCelebration();
+    pushToast('GÓÓÓL na hřišti FK Jiskra!', 'Parádní trefa z ulice! +5 Kč a +20 slávy.', '⚽', 'quest');
+    setGameState((prev) =>
+      grantRewardsAndCheckProgress(prev, {
+        coins: 5,
+        fame: 20,
+        statDelta: { streetGoals: 1 },
+      }),
+    );
+  }, [grantRewardsAndCheckProgress, pushToast, triggerCelebration]);
+
+  const handleCompleteLiveEvent = useCallback(
+    (event: LiveEventState) => {
+      setActiveLiveEvent(null);
+      soundEngine.playConfetti();
+      triggerCelebration();
+      pushToast(
+        `Bleskovka splněna: ${event.title}!`,
+        `Skvělá reakce! +${event.rewardCoins} Kč a +${event.rewardFame} slávy.`,
+        event.icon,
+        'quest',
+      );
+      setGameState((prev) =>
+        grantRewardsAndCheckProgress(prev, {
+          coins: event.rewardCoins,
+          fame: event.rewardFame,
+          statDelta: { eventsWon: 1 },
+        }),
+      );
+    },
+    [grantRewardsAndCheckProgress, pushToast, triggerCelebration],
+  );
+
+  const handleTakePhoto = useCallback(
+    (dataUrl: string) => {
+      soundEngine.playShutter();
+      const nearestLm = findNearestLandmarkId(gameState.currentZone, gameState.playerPos);
+      const caption = buildPhotoCaption(
+        gameState.currentZone,
+        nearestLm,
+        Boolean(activeLiveEvent),
+      );
+      const photo: PolaroidPhoto = {
+        id: `photo-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        dataUrl,
+        caption,
+        zoneId: gameState.currentZone,
+        takenAt: Date.now(),
+      };
+      setLatestPhoto(photo);
+      setGameState((prev) =>
+        grantRewardsAndCheckProgress(
+          {
+            ...prev,
+            photos: [photo, ...prev.photos].slice(0, 10),
+          },
+          { fame: 10, statDelta: { photosTaken: 1 } },
+        ),
+      );
+    },
+    [gameState.currentZone, gameState.playerPos, activeLiveEvent, grantRewardsAndCheckProgress],
+  );
+
+  const handleBuyShopItem = useCallback(
+    (itemId: ShopItemId) => {
+      const def = SHOP_ITEMS.find((i) => i.id === itemId);
+      if (!def) return;
+      soundEngine.unlock();
+      setGameState((prev) => {
+        if (prev.ownedShopItems.includes(itemId) || prev.coins < def.price) return prev;
+        soundEngine.playCashRegister();
+        const nextOwned = [...prev.ownedShopItems, itemId];
+        const nextHat =
+          def.kind === 'hat' && def.hatStyle ? def.hatStyle : prev.equippedHat;
+        const nextGlasses = def.kind === 'glasses' ? true : prev.equippedGlasses;
+        pushToast(`Koupeno: ${def.name}!`, def.description, def.icon, 'item');
+        return grantRewardsAndCheckProgress(
+          {
+            ...prev,
+            coins: prev.coins - def.price,
+            equippedHat: nextHat,
+            equippedGlasses: nextGlasses,
+          },
+          { ownedShopItems: nextOwned },
+        );
+      });
+    },
+    [grantRewardsAndCheckProgress, pushToast],
+  );
+
+  const handleToggleHat = useCallback((hat: 'cap' | 'crown') => {
+    soundEngine.playClick();
+    setGameState((prev) => ({
+      ...prev,
+      equippedHat: prev.equippedHat === hat ? 'none' : hat,
+    }));
+  }, []);
+
+  const handleToggleGlasses = useCallback(() => {
+    soundEngine.playClick();
+    setGameState((prev) => ({
+      ...prev,
+      equippedGlasses: !prev.equippedGlasses,
+    }));
+  }, []);
+
   // Global keyboard shortcuts (M, J, Escape)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -982,13 +1501,17 @@ export default function App() {
           setDialogue(null);
           return;
         }
+        if (shopOpen) {
+          setShopOpen(false);
+          return;
+        }
         if (journalTab) {
           setJournalTab(null);
         }
         return;
       }
 
-      if (activeMiniGame || dialogue) return;
+      if (activeMiniGame || dialogue || shopOpen) return;
 
       if (e.key === 'm' || e.key === 'M') {
         e.preventDefault();
@@ -997,12 +1520,13 @@ export default function App() {
       } else if (e.key === 'j' || e.key === 'J') {
         e.preventDefault();
         soundEngine.playClick();
+        setPostcardInitialView('postcards');
         setJournalTab((prev) => (prev === 'quests' ? null : 'quests'));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [gameState.phase, activeMiniGame, dialogue, journalTab]);
+  }, [gameState.phase, activeMiniGame, dialogue, shopOpen, journalTab]);
 
   if (gameState.phase === 'title') {
     const savedDone = savedSnapshot
@@ -1021,7 +1545,6 @@ export default function App() {
   }
 
   const currentMapData = getZoneMap(gameState.currentZone);
-  const isPaused = Boolean(dialogue || journalTab || activeMiniGame || gameState.phase === 'ending');
 
   return (
     <div className="game-root">
@@ -1036,6 +1559,13 @@ export default function App() {
           onToggleBike={handleToggleBike}
           onPinQuest={handlePinQuest}
           onTravelZone={handleTravelZone}
+          onEarnCoins={handleEarnCoins}
+          onAnimalInteract={handleAnimalInteract}
+          onStreetGoal={handleStreetGoal}
+          onCompleteLiveEvent={handleCompleteLiveEvent}
+          onTakePhoto={handleTakePhoto}
+          liveEvent={activeLiveEvent}
+          celebrationNonce={celebrationNonce}
           paused={isPaused}
           teleportTarget={teleportTarget}
           bubbleEvent={bubbleEvent}
@@ -1048,14 +1578,51 @@ export default function App() {
         muted={muted}
         musicEnabled={musicEnabled}
         toasts={toasts}
+        liveEvent={activeLiveEvent}
+        onDismissLiveEvent={() => setActiveLiveEvent(null)}
+        onOpenShop={() => {
+          soundEngine.playClick();
+          setShopOpen(true);
+        }}
         onToggleMute={handleToggleMute}
         onToggleMusic={handleToggleMusic}
         onTravelZone={handleTravelZone}
         onOpenMap={() => setJournalTab('map')}
-        onOpenJournal={() => setJournalTab('quests')}
+        onOpenJournal={() => {
+          setPostcardInitialView('postcards');
+          setJournalTab('quests');
+        }}
         onToggleBike={handleToggleBike}
-        onFocusActiveQuest={() => setJournalTab('quests')}
+        onFocusActiveQuest={() => {
+          setPostcardInitialView('postcards');
+          setJournalTab('quests');
+        }}
       />
+
+      {latestPhoto && !isPaused && (
+        <PolaroidToast
+          photo={latestPhoto}
+          onOpenAlbum={() => {
+            setLatestPhoto(null);
+            setPostcardInitialView('album');
+            setJournalTab('postcards');
+          }}
+          onDismiss={() => setLatestPhoto(null)}
+        />
+      )}
+
+      {shopOpen && (
+        <ShopModal
+          coins={gameState.coins}
+          ownedItems={gameState.ownedShopItems}
+          equippedHat={gameState.equippedHat}
+          equippedGlasses={gameState.equippedGlasses}
+          onBuyItem={handleBuyShopItem}
+          onToggleHat={handleToggleHat}
+          onToggleGlasses={handleToggleGlasses}
+          onClose={() => setShopOpen(false)}
+        />
+      )}
 
       {dialogue && (
         <DialogueModal
@@ -1071,6 +1638,7 @@ export default function App() {
           mapData={currentMapData}
           gameState={gameState}
           initialTab={journalTab}
+          initialPostcardView={postcardInitialView}
           onClose={() => setJournalTab(null)}
           onFastTravel={handleFastTravel}
           onTravelZone={handleTravelZone}

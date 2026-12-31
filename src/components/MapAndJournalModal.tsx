@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import type {
+  AchievementId,
   GameState,
   LandmarkId,
+  PolaroidPhoto,
   QuestId,
   QuestStatus,
   WorldMapData,
@@ -16,6 +18,8 @@ import {
   QUEST_ORDER,
 } from '../data/worldContent';
 import { ZONES, ZONE_ORDER, getZoneForLandmark, getZoneMap } from '../data/zoneMaps';
+import { RegionOverviewMap } from './RegionOverviewMap';
+import { ACHIEVEMENTS, getRankForFame } from '../data/funContent';
 
 export type JournalTab = 'map' | 'quests' | 'postcards' | 'passport' | 'bag';
 
@@ -23,6 +27,7 @@ interface MapAndJournalModalProps {
   mapData: WorldMapData;
   gameState: GameState;
   initialTab: JournalTab;
+  initialPostcardView?: 'postcards' | 'album';
   onClose: () => void;
   onFastTravel: (landmarkId: LandmarkId) => void;
   onTravelZone?: (zoneId: ZoneId) => void;
@@ -71,17 +76,57 @@ function formatRecordTime(ms: number): string {
   return `${(ms / 1000).toFixed(2).replace('.', ',')} s`;
 }
 
+function formatPhotoTime(ts: number): string {
+  try {
+    return new Date(ts).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function getAchievementProgress(achId: AchievementId, gs: GameState): string {
+  switch (achId) {
+    case 'duck_boss':
+      return `${Math.min(gs.stats.ducksFed, 3)} / 3`;
+    case 'dog_friend':
+      return `${Math.min(gs.stats.dogsPetted, 3)} / 3`;
+    case 'street_scorer':
+      return `${Math.min(gs.stats.streetGoals, 1)} / 1`;
+    case 'event_hunter':
+      return `${Math.min(gs.stats.eventsWon, 2)} / 2`;
+    case 'valley_reporter':
+      return `${Math.min(gs.stats.photosTaken, 3)} / 3`;
+    case 'local_patron':
+      return `${Math.min(gs.ownedShopItems.length, 2)} / 2`;
+  }
+}
+
+function downloadPolaroid(photo: PolaroidPhoto, index: number) {
+  const ext = photo.dataUrl.startsWith('data:image/png') ? 'png' : 'jpg';
+  const link = document.createElement('a');
+  link.download = `brezno-momentka-${index + 1}.${ext}`;
+  link.href = photo.dataUrl;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
 export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
   gameState,
   initialTab,
+  initialPostcardView,
   onClose,
   onFastTravel,
   onTravelZone,
   onPinQuest,
 }) => {
   const [tab, setTab] = useState<JournalTab>(initialTab);
-  const [inspectedZone, setInspectedZone] = useState<ZoneId>(gameState.currentZone);
+  const [postcardView, setPostcardView] = useState<'postcards' | 'album'>(
+    initialPostcardView ?? 'postcards',
+  );
+  const [inspectedZone, setInspectedZone] = useState<ZoneId | 'region'>(gameState.currentZone);
   const [failedPhotos, setFailedPhotos] = useState<Record<string, boolean>>({});
+  const rankInfo = useMemo(() => getRankForFame(gameState.fame), [gameState.fame]);
 
   const activeTargetId = useMemo<LandmarkId | null>(() => {
     if (!gameState.activeQuestId) return null;
@@ -101,7 +146,8 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
 
   const [selectedLandmark, setSelectedLandmark] = useState<LandmarkId>(initialLandmark);
 
-  const inspectedMapData = useMemo(() => getZoneMap(inspectedZone), [inspectedZone]);
+  const detailZoneId: ZoneId = inspectedZone === 'region' ? gameState.currentZone : inspectedZone;
+  const inspectedMapData = useMemo(() => getZoneMap(detailZoneId), [detailZoneId]);
   const landmarkIds = useMemo(
     () => Object.keys(inspectedMapData.anchors) as LandmarkId[],
     [inspectedMapData.anchors],
@@ -111,8 +157,9 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
     [inspectedMapData.riverPolygons],
   );
 
-  const handleSelectZone = (zoneId: ZoneId) => {
+  const handleSelectZone = (zoneId: ZoneId | 'region') => {
     setInspectedZone(zoneId);
+    if (zoneId === 'region') return;
     if (activeTargetId && getZoneForLandmark(activeTargetId) === zoneId) {
       setSelectedLandmark(activeTargetId);
       return;
@@ -236,6 +283,14 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
           {tab === 'map' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="map-zone-pills" role="group" aria-label="Výběr obce na mapě">
+                <button
+                  type="button"
+                  className={`map-zone-pill ${inspectedZone === 'region' ? 'active' : ''}`}
+                  onClick={() => handleSelectZone('region')}
+                >
+                  <span aria-hidden="true">🗺️</span>
+                  <span>Celý region</span>
+                </button>
                 {ZONE_ORDER.map((zId) => {
                   const z = ZONES[zId];
                   const isSel = inspectedZone === zId;
@@ -257,13 +312,20 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
                 })}
               </div>
 
+              {inspectedZone === 'region' ? (
+                <RegionOverviewMap
+                  gameState={gameState}
+                  onInspectZone={(zId) => handleSelectZone(zId)}
+                  onTravelZone={onTravelZone}
+                />
+              ) : (
               <div className="map-layout">
                 <div className="big-map-frame">
                   <svg
                     className="big-map-svg"
                     viewBox={`0 0 ${inspectedMapData.width} ${inspectedMapData.height}`}
                     role="img"
-                    aria-label={`Interaktivní mapa: ${ZONES[inspectedZone].name}`}
+                    aria-label={`Interaktivní mapa: ${ZONES[detailZoneId].name}`}
                   >
                     <rect
                       width={inspectedMapData.width}
@@ -393,7 +455,7 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
                     })}
 
                     {/* Player marker only on current zone */}
-                    {inspectedZone === gameState.currentZone && (
+                    {detailZoneId === gameState.currentZone && (
                       <g transform={`translate(${gameState.playerPos.x}, ${gameState.playerPos.y})`}>
                         <circle r={44} fill="#b5452e" stroke="#fffdf7" strokeWidth={12} />
                         <circle r={14} fill="#fffdf7" />
@@ -413,7 +475,7 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
                         letterSpacing: '0.06em',
                       }}
                     >
-                      {ZONES[inspectedZone].icon} {ZONES[inspectedZone].name} •{' '}
+                      {ZONES[detailZoneId].icon} {ZONES[detailZoneId].name} •{' '}
                       {selectedLmDiscovered ? 'Objeveno' : 'Zatím neprozkoumáno'}
                     </div>
                     <h3
@@ -456,15 +518,15 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
                     </button>
                   )}
 
-                  {inspectedZone !== gameState.currentZone && onTravelZone && (
+                  {detailZoneId !== gameState.currentZone && onTravelZone && (
                     <button
                       type="button"
                       className="btn-primary"
                       style={{ padding: '9px 16px', fontSize: 13 }}
-                      onClick={() => onTravelZone(inspectedZone)}
+                      onClick={() => onTravelZone(detailZoneId)}
                     >
-                      <span>{ZONES[inspectedZone].icon}</span>
-                      <span>Navštívit obec: {ZONES[inspectedZone].shortName}</span>
+                      <span>{ZONES[detailZoneId].icon}</span>
+                      <span>Navštívit obec: {ZONES[detailZoneId].shortName}</span>
                     </button>
                   )}
 
@@ -506,6 +568,7 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
                   </div>
                 </div>
               </div>
+              )}
             </div>
           )}
 
@@ -626,85 +689,185 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
           )}
 
           {tab === 'postcards' && (
-            <div className="postcard-grid">
-              {postcardList.map((card) => {
-                const unlocked = gameState.unlockedPostcards.includes(card.id);
-                const zoneMeta = ZONES[card.zoneId];
-                const showPhoto = Boolean(unlocked && card.photo && !failedPhotos[card.id]);
-                return (
-                  <div
-                    key={card.id}
-                    className={`postcard-card ${unlocked ? 'unlocked' : ''}`}
-                    style={unlocked ? { borderTop: `5px solid ${card.accentColor}` } : undefined}
-                  >
-                    <div className="postcard-stamp">
-                      <span>{unlocked ? card.icon : '❓'}</span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingRight: 52, flexWrap: 'wrap' }}>
-                      <span
-                        className="postcard-badge"
-                        style={{ background: unlocked ? card.accentColor : '#9c8e7c' }}
-                      >
-                        {unlocked ? card.badge : 'Neodemčeno'}
-                      </span>
-                      <span className="postcard-zone-chip">
-                        {zoneMeta.icon} {zoneMeta.shortName}
-                      </span>
-                    </div>
-                    <div style={{ paddingRight: 52 }}>
-                      <h3
-                        style={{
-                          margin: '2px 0 2px',
-                          fontFamily: 'var(--font-display)',
-                          fontSize: 18,
-                        }}
-                      >
-                        {unlocked ? card.title : 'Tajemná pohlednice'}
-                      </h3>
-                      <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                        {unlocked
-                          ? card.subtitle
-                          : `Splňte úkol na místě: ${LANDMARKS[card.id].shortName}`}
-                      </div>
-                    </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="polaroid-subtoggle" role="tablist" aria-label="Pohlednice nebo fotoalbum">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={postcardView === 'postcards'}
+                  className={`polaroid-subtoggle-btn ${postcardView === 'postcards' ? 'active' : ''}`}
+                  onClick={() => setPostcardView('postcards')}
+                >
+                  <span>📮 Pohlednice ({gameState.unlockedPostcards.length}/{postcardList.length})</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={postcardView === 'album'}
+                  className={`polaroid-subtoggle-btn ${postcardView === 'album' ? 'active' : ''}`}
+                  onClick={() => setPostcardView('album')}
+                >
+                  <span>📸 Fotoalbum ({gameState.photos.length})</span>
+                </button>
+              </div>
 
-                    {showPhoto && card.photo && (
-                      <div className="postcard-photo-wrap">
-                        <img
-                          src={card.photo}
-                          alt={card.title}
-                          className="postcard-photo"
-                          loading="lazy"
-                          onError={() =>
-                            setFailedPhotos((prev) => ({ ...prev, [card.id]: true }))
-                          }
-                        />
-                        {card.photoCredit && (
-                          <div className="postcard-credit">{card.photoCredit}</div>
+              {postcardView === 'postcards' ? (
+                <div className="postcard-grid">
+                  {postcardList.map((card) => {
+                    const unlocked = gameState.unlockedPostcards.includes(card.id);
+                    const zoneMeta = ZONES[card.zoneId];
+                    const showPhoto = Boolean(unlocked && card.photo && !failedPhotos[card.id]);
+                    return (
+                      <div
+                        key={card.id}
+                        className={`postcard-card ${unlocked ? 'unlocked' : ''}`}
+                        style={unlocked ? { borderTop: `5px solid ${card.accentColor}` } : undefined}
+                      >
+                        <div className="postcard-stamp">
+                          <span>{unlocked ? card.icon : '❓'}</span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingRight: 52, flexWrap: 'wrap' }}>
+                          <span
+                            className="postcard-badge"
+                            style={{ background: unlocked ? card.accentColor : '#9c8e7c' }}
+                          >
+                            {unlocked ? card.badge : 'Neodemčeno'}
+                          </span>
+                          <span className="postcard-zone-chip">
+                            {zoneMeta.icon} {zoneMeta.shortName}
+                          </span>
+                        </div>
+                        <div style={{ paddingRight: 52 }}>
+                          <h3
+                            style={{
+                              margin: '2px 0 2px',
+                              fontFamily: 'var(--font-display)',
+                              fontSize: 18,
+                            }}
+                          >
+                            {unlocked ? card.title : 'Tajemná pohlednice'}
+                          </h3>
+                          <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                            {unlocked
+                              ? card.subtitle
+                              : `Splňte úkol na místě: ${LANDMARKS[card.id].shortName}`}
+                          </div>
+                        </div>
+
+                        {showPhoto && card.photo && (
+                          <div className="postcard-photo-wrap">
+                            <img
+                              src={card.photo}
+                              alt={card.title}
+                              className="postcard-photo"
+                              loading="lazy"
+                              onError={() =>
+                                setFailedPhotos((prev) => ({ ...prev, [card.id]: true }))
+                              }
+                            />
+                            {card.photoCredit && (
+                              <div className="postcard-credit">{card.photoCredit}</div>
+                            )}
+                          </div>
                         )}
-                      </div>
-                    )}
 
-                    <p
-                      style={{
-                        margin: '4px 0 0',
-                        fontSize: 12.5,
-                        lineHeight: 1.45,
-                        color: 'var(--ink-soft)',
-                      }}
-                    >
-                      {unlocked
-                        ? card.realFact
-                        : 'Až tohle místo zažijete na vlastní oči, přidáte si jeho skutečný příběh i fotografii do sbírky.'}
-                    </p>
-                  </div>
-                );
-              })}
+                        <p
+                          style={{
+                            margin: '4px 0 0',
+                            fontSize: 12.5,
+                            lineHeight: 1.45,
+                            color: 'var(--ink-soft)',
+                          }}
+                        >
+                          {unlocked
+                            ? card.realFact
+                            : 'Až tohle místo zažijete na vlastní oči, přidáte si jeho skutečný příběh i fotografii do sbírky.'}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : gameState.photos.length === 0 ? (
+                <div className="polaroid-empty">
+                  <div className="polaroid-empty-icon" aria-hidden="true">📸</div>
+                  <div className="polaroid-empty-title">Fotoalbum je zatím prázdné</div>
+                  <p className="polaroid-empty-hint">
+                    Vyfoťte si momentku tlačítkem 📸 nebo klávesou <strong>C</strong>!
+                  </p>
+                </div>
+              ) : (
+                <div className="polaroid-grid">
+                  {gameState.photos.map((photo, idx) => {
+                    const zoneMeta = ZONES[photo.zoneId] ?? ZONES.velke_brezno;
+                    return (
+                      <article key={photo.id} className="polaroid-frame">
+                        <div className="polaroid-img-wrap">
+                          <img
+                            src={photo.dataUrl}
+                            alt={photo.caption}
+                            className="polaroid-img"
+                            loading="lazy"
+                          />
+                        </div>
+                        <div className="polaroid-meta">
+                          <div className="polaroid-caption">{photo.caption}</div>
+                          <div className="polaroid-sub">
+                            <span>
+                              {zoneMeta.icon} {zoneMeta.shortName}
+                            </span>
+                            <span>{formatPhotoTime(photo.takenAt)}</span>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn-paper polaroid-download-btn"
+                            onClick={() => downloadPolaroid(photo, idx)}
+                          >
+                            <span>📥</span>
+                            <span>Stáhnout fotku</span>
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
           {tab === 'passport' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+              <div
+                className="rank-banner"
+                style={{ '--rank-color': rankInfo.current.color } as React.CSSProperties}
+              >
+                <div className="rank-banner-icon" aria-hidden="true">
+                  {rankInfo.current.icon}
+                </div>
+                <div className="rank-banner-body">
+                  <div className="rank-banner-kicker">
+                    Hodnost {rankInfo.current.level} · Březenská sláva
+                  </div>
+                  <div className="rank-banner-title">{rankInfo.current.title}</div>
+                  <div className="rank-progress-track" aria-hidden="true">
+                    <div
+                      className="rank-progress-fill"
+                      style={{ width: `${rankInfo.progressPct}%` }}
+                    />
+                  </div>
+                  <div className="rank-banner-meta">
+                    <span>
+                      <strong>{gameState.fame}</strong> bodů slávy ·{' '}
+                      <strong>{gameState.coins} Kč</strong> v peněžence
+                    </span>
+                    <span>
+                      {rankInfo.next
+                        ? `Do „${rankInfo.next.title}“ zbývá ${Math.max(0, rankInfo.next.minFame - gameState.fame)}`
+                        : 'Nejvyšší dosažitelná hodnost!'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <h3 className="inv-section-title">
                   🛂 Velkobřezenský výletní pas ({totalVisited}/{ZONE_ORDER.length} razítek)
@@ -809,6 +972,37 @@ export const MapAndJournalModal: React.FC<MapAndJournalModalProps> = ({
                     </div>
                     <div className="record-hint">Přeplujte Labe bez jediného zásahu kládou</div>
                   </div>
+                </div>
+              </div>
+
+              <div>
+                <h3 className="inv-section-title">
+                  🌟 Hravé úspěchy ({gameState.achievements.length}/{ACHIEVEMENTS.length})
+                </h3>
+                <div className="achievements-grid">
+                  {ACHIEVEMENTS.map((ach) => {
+                    const earned = gameState.achievements.includes(ach.id);
+                    return (
+                      <div
+                        key={ach.id}
+                        className={`achievement-card ${earned ? 'earned' : 'locked'}`}
+                      >
+                        <div className="achievement-icon" aria-hidden="true">
+                          {ach.icon}
+                        </div>
+                        <div className="achievement-body">
+                          <div className="achievement-title-row">
+                            <span className="achievement-title">{ach.title}</span>
+                            <span className="achievement-badge">
+                              {earned ? '✓ Splněno' : getAchievementProgress(ach.id, gameState)}
+                            </span>
+                          </div>
+                          <div className="achievement-desc">{ach.description}</div>
+                          <div className="achievement-goal">{ach.goalText}</div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>

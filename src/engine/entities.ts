@@ -1,6 +1,7 @@
 import {
   CollectibleDef,
   HeroDef,
+  LiveEventState,
   NpcDef,
   NpcId,
   QuestId,
@@ -12,7 +13,48 @@ import {
   WorldMapData,
 } from '../types/game';
 import { COLLECTIBLES } from '../data/worldContent';
+import { VILLAGE_CHATTER } from '../data/funContent';
 import { getLabeNorthY, getLabeShoreY } from './worldRenderer';
+
+export interface PlayerCosmetics {
+  hat: 'none' | 'cap' | 'crown';
+  glasses: boolean;
+}
+
+export interface StreetCoinCollectEvent {
+  amount: number;
+  combo: number;
+  pos: Vec2;
+}
+
+export interface WorldSimUpdateOptions {
+  hasMagnet?: boolean;
+  hasTreats?: boolean;
+  timeOfDay?: TimeOfDay;
+  playerDir?: Vec2;
+  onBike?: boolean;
+  boosting?: boolean;
+  npcPositions?: Partial<Record<NpcId, Vec2>>;
+}
+
+export interface WorldSimUpdateResult {
+  collectedCoins: StreetCoinCollectEvent[];
+  goalScored: boolean;
+  ballKicked: boolean;
+}
+
+export interface FriendlyAnimal {
+  id: string;
+  kind: 'dog' | 'duck';
+  pos: Vec2;
+  home: Vec2;
+  radius: number;
+  phase: number;
+  cooldown: number;
+  facing: 1 | -1;
+  color: string;
+  label: string;
+}
 
 const ROAD_WALK_CELL = 4;
 const ROAD_HALF_WIDTHS: Record<string, number> = {
@@ -655,6 +697,74 @@ interface VillageCar {
   roofColor: string;
 }
 
+interface StreetCoin {
+  id: number;
+  homePos: Vec2;
+  pos: Vec2;
+  collectedAt: number | null;
+  phase: number;
+}
+
+interface SoccerBall {
+  pos: Vec2;
+  vel: Vec2;
+  home: Vec2;
+  spin: number;
+  active: boolean;
+  goalCooldown: number;
+  hasGoals: boolean;
+  kickCooldown: number;
+}
+
+interface Butterfly {
+  home: Vec2;
+  pos: Vec2;
+  phase: number;
+  speed: number;
+  color: string;
+  orbitR: number;
+}
+
+interface Firefly {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  phase: number;
+  radius: number;
+}
+
+interface FxParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  life: number;
+  size: number;
+  color: string;
+  kind: 'confetti' | 'sparkle' | 'heart' | 'crumb' | 'dust' | 'leaf';
+  rot: number;
+  rotSpeed: number;
+  gravity: number;
+}
+
+interface FloatText {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  age: number;
+  life: number;
+}
+
+interface PedBubble {
+  pedIndex: number;
+  text: string;
+  timer: number;
+  duration: number;
+}
+
 export class WorldSim {
   public readonly walkMask: RoadWalkMask;
   private railPath: PolylineSampler | null = null;
@@ -693,6 +803,27 @@ export class WorldSim {
   private peacockWait = 0;
   private peacockFan = 0.25;
   private peacockDir = 1;
+
+  // Street coins (20 per zone) + combo streak
+  private coins: StreetCoin[] = [];
+  private comboCount = 0;
+  private comboTimer = 0;
+
+  // Kickable physics soccer ball
+  private ball: SoccerBall | null = null;
+
+  // Interactive village dogs & swimming ducks
+  public animals: FriendlyAnimal[] = [];
+
+  // Storybook wildlife & ambient life
+  private butterflies: Butterfly[] = [];
+  private fireflies: Firefly[] = [];
+  private chatterTimer = 4.5;
+  private pedBubbles: Map<number, PedBubble> = new Map();
+
+  // Tactile particles & floating reward text
+  private particles: FxParticle[] = [];
+  private floatTexts: FloatText[] = [];
 
   // Effects
   private ripples: BellRipple[] = [];
@@ -814,6 +945,423 @@ export class WorldSim {
         phase: Math.random() * Math.PI * 2,
       });
     }
+
+    // Init 20 sparkling golden street coins ("Březenské koruny") along real walkable roads
+    this.initStreetCoins(mapData);
+
+    // Init kickable physics soccer ball
+    this.initSoccerBall(mapData);
+
+    // Init friendly village dogs & swimming ducks
+    this.initAnimals(mapData);
+
+    // Init fluttering butterflies around parks & meadows
+    this.initButterflies(mapData);
+
+    // Init warm glowing fireflies (shown during odpoledne / zlata)
+    for (let i = 0; i < 24; i++) {
+      this.fireflies.push({
+        x: 60 + Math.random() * Math.max(200, mapData.width - 120),
+        y: 60 + Math.random() * Math.max(200, mapData.height - 120),
+        vx: (Math.random() - 0.5) * 14,
+        vy: (Math.random() - 0.5) * 12,
+        phase: Math.random() * Math.PI * 2,
+        radius: 2 + Math.random() * 2.2,
+      });
+    }
+  }
+
+  private initStreetCoins(mapData: WorldMapData) {
+    const samplers = pickRoadPaths(
+      mapData,
+      ['cycleway', 'local', 'footway', 'main', 'service'],
+      85
+    );
+    const placed: Vec2[] = [];
+    const targetCount = 20;
+    const minSpacing = 62;
+
+    const tryAdd = (raw: Vec2) => {
+      if (placed.length >= targetCount) return;
+      const safe = clampAndResolveColliders(raw, 8, mapData);
+      const snapped = this.walkMask.isWalkableRoad(safe.x, safe.y)
+        ? safe
+        : this.walkMask.findNearestWalkable(safe.x, safe.y, 20);
+      if (!snapped) return;
+      if (placed.some((p) => Math.hypot(p.x - snapped.x, p.y - snapped.y) < minSpacing)) return;
+      placed.push(snapped);
+    };
+
+    if (samplers.length > 0) {
+      const totalLen = samplers.reduce((sum, s) => sum + s.totalLen, 0);
+      const targetStep = Math.max(85, totalLen / (targetCount * 1.15));
+      for (let pass = 0; pass < 3 && placed.length < targetCount; pass++) {
+        const step = pass === 0 ? targetStep : Math.max(52, targetStep * (pass === 1 ? 0.65 : 0.4));
+        for (const s of samplers) {
+          for (let d = 35 + pass * 19; d < s.totalLen - 35; d += step) {
+            const p = samplePolyline(s, d);
+            tryAdd({ x: p.x, y: p.y });
+            if (placed.length >= targetCount) break;
+          }
+          if (placed.length >= targetCount) break;
+        }
+      }
+    }
+
+    // Fallback scatter near landmark plazas if road segments were sparse
+    if (placed.length < targetCount) {
+      const anchors = Object.values(mapData.anchors).filter(Boolean);
+      for (let i = 0; i < 60 && placed.length < targetCount; i++) {
+        const anc = anchors[i % Math.max(1, anchors.length)];
+        if (!anc) break;
+        const ang = (i * 2.39996) % (Math.PI * 2);
+        const dist = 36 + (i % 4) * 34;
+        tryAdd({
+          x: anc.interactPos.x + Math.cos(ang) * dist,
+          y: anc.interactPos.y + Math.sin(ang) * dist,
+        });
+      }
+    }
+
+    this.coins = placed.map((pos, id) => ({
+      id,
+      homePos: { ...pos },
+      pos: { ...pos },
+      collectedAt: null,
+      phase: id * 0.72,
+    }));
+  }
+
+  private initSoccerBall(mapData: WorldMapData) {
+    const zoneId = mapData.zoneId ?? 'velke_brezno';
+    if (zoneId === 'velke_brezno' && mapData.jiskraPitch) {
+      const jp = mapData.jiskraPitch;
+      const home = { x: jp.x + jp.w / 2, y: jp.y + jp.h / 2 };
+      this.ball = {
+        pos: { ...home },
+        vel: { x: 0, y: 0 },
+        home,
+        spin: 0,
+        active: true,
+        goalCooldown: 0,
+        hasGoals: true,
+        kickCooldown: 0,
+      };
+      return;
+    }
+    if (zoneId === 'valtirov' && mapData.piskovnaOval) {
+      const ov = mapData.piskovnaOval;
+      const home = { x: ov.cx, y: ov.cy };
+      this.ball = {
+        pos: { ...home },
+        vel: { x: 0, y: 0 },
+        home,
+        spin: 0,
+        active: true,
+        goalCooldown: 0,
+        hasGoals: false,
+        kickCooldown: 0,
+      };
+      return;
+    }
+    if (zoneId === 'zubrnice' && mapData.anchors.zubrnice_kostel) {
+      const kp = mapData.anchors.zubrnice_kostel.interactPos;
+      const home = { x: kp.x + 18, y: kp.y + 18 };
+      this.ball = {
+        pos: { ...home },
+        vel: { x: 0, y: 0 },
+        home,
+        spin: 0,
+        active: true,
+        goalCooldown: 0,
+        hasGoals: false,
+        kickCooldown: 0,
+      };
+    }
+  }
+
+  private initAnimals(mapData: WorldMapData) {
+    const zoneId = mapData.zoneId ?? 'velke_brezno';
+    const a = mapData.anchors;
+    const list: FriendlyAnimal[] = [];
+
+    const addDog = (id: string, anchorPos: Vec2 | undefined, off: Vec2, color: string) => {
+      if (!anchorPos) return;
+      const safe = clampAndResolveColliders(
+        { x: anchorPos.x + off.x, y: anchorPos.y + off.y },
+        9,
+        mapData
+      );
+      list.push({
+        id,
+        kind: 'dog',
+        pos: { ...safe },
+        home: { ...safe },
+        radius: 10,
+        phase: list.length * 1.4,
+        cooldown: 0,
+        facing: list.length % 2 === 0 ? 1 : -1,
+        color,
+        label: 'Pohladit pejska',
+      });
+    };
+
+    const addDuck = (id: string, pos: Vec2, color: string) => {
+      list.push({
+        id,
+        kind: 'duck',
+        pos: { ...pos },
+        home: { ...pos },
+        radius: 12,
+        phase: list.length * 1.9,
+        cooldown: 0,
+        facing: list.length % 2 === 0 ? 1 : -1,
+        color,
+        label: 'Nakrmit kachny',
+      });
+    };
+
+    if (zoneId === 'velke_brezno') {
+      addDog('dog_vb_1', a.babicka?.interactPos, { x: -34, y: 12 }, '#c98a4a');
+      addDog('dog_vb_2', a.pivovar?.interactPos, { x: 38, y: 12 }, '#a06f48');
+      if (mapData.ferryDock) {
+        const fd = mapData.ferryDock;
+        const offsets = [-122, -78, -42, 62];
+        offsets.forEach((ox, idx) => {
+          const dx = fd.x + ox;
+          const dy = getLabeShoreY(mapData, dx) - (20 + (idx % 2) * 14);
+          addDuck(`duck_vb_${idx}`, { x: dx, y: dy }, idx % 2 === 0 ? '#1f6f54' : '#b89468');
+        });
+      }
+    } else if (zoneId === 'valtirov') {
+      addDog('dog_val_1', a.valtirov_kopecek?.interactPos, { x: 34, y: 10 }, '#d49a56');
+      addDog('dog_val_2', a.valtirov_hrobka?.interactPos, { x: -34, y: 10 }, '#8f6342');
+      const pond = mapData.riverPolygons.find((p) => p.id === 'osm-w-140567082');
+      if (pond && pond.points.length >= 3) {
+        const cx = pond.points.reduce((s, p) => s + p.x, 0) / pond.points.length;
+        const cy = pond.points.reduce((s, p) => s + p.y, 0) / pond.points.length;
+        addDuck('duck_val_0', { x: cx - 7, y: cy - 5 }, '#1f6f54');
+        addDuck('duck_val_1', { x: cx + 9, y: cy + 1 }, '#b89468');
+        addDuck('duck_val_2', { x: cx - 1, y: cy + 8 }, '#f8f6f0');
+      }
+    } else if (zoneId === 'povrly') {
+      addDog('dog_pov_1', a.povrly_nestedice?.interactPos, { x: -34, y: 12 }, '#c4834c');
+      addDog('dog_pov_2', a.povrly_kozivrch?.interactPos, { x: 36, y: 12 }, '#9b7252');
+      if (a.povrly_privoz) {
+        const px = a.povrly_privoz.interactPos.x;
+        const offsets = [-90, -44, 44, 88];
+        offsets.forEach((ox, idx) => {
+          const dx = px + ox;
+          const dy = getLabeNorthY(mapData, dx) + (24 + (idx % 2) * 14);
+          addDuck(`duck_pov_${idx}`, { x: dx, y: dy }, idx % 2 === 0 ? '#1f6f54' : '#f4f2eb');
+        });
+      }
+    } else if (zoneId === 'zubrnice') {
+      addDog('dog_zub_1', a.zubrnice_skanzen?.interactPos, { x: -34, y: 12 }, '#b87a44');
+      addDog('dog_zub_2', a.zubrnice_kostel?.interactPos, { x: -32, y: 10 }, '#7d5a3b');
+      const pond = mapData.riverPolygons.find((p) => p.id === 'osm-w-50999404');
+      if (pond && pond.points.length >= 3) {
+        const cx = pond.points.reduce((s, p) => s + p.x, 0) / pond.points.length;
+        const cy = pond.points.reduce((s, p) => s + p.y, 0) / pond.points.length;
+        addDuck('duck_zub_0', { x: cx - 4, y: cy - 16 }, '#1f6f54');
+        addDuck('duck_zub_1', { x: cx - 14, y: cy + 4 }, '#b89468');
+        addDuck('duck_zub_2', { x: cx + 12, y: cy + 10 }, '#f8f6f0');
+      }
+    }
+
+    this.animals = list;
+  }
+
+  private initButterflies(mapData: WorldMapData) {
+    const colors = ['#fde047', '#7dd3fc', '#fb923c', '#f9a8d4', '#fff7ed'];
+    const hubs: Vec2[] = [];
+    for (const poly of mapData.parkPolygons) {
+      if (poly.points.length < 3) continue;
+      const cx = poly.points.reduce((s, p) => s + p.x, 0) / poly.points.length;
+      const cy = poly.points.reduce((s, p) => s + p.y, 0) / poly.points.length;
+      hubs.push({ x: cx, y: cy });
+    }
+    if (hubs.length === 0) {
+      for (const anc of Object.values(mapData.anchors)) {
+        if (anc) hubs.push({ ...anc.interactPos });
+      }
+    }
+    if (hubs.length === 0) return;
+    const count = 16;
+    for (let i = 0; i < count; i++) {
+      const h = hubs[i % hubs.length];
+      const home = {
+        x: h.x + (Math.random() - 0.5) * 140,
+        y: h.y + (Math.random() - 0.5) * 120,
+      };
+      this.butterflies.push({
+        home,
+        pos: { ...home },
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.7 + Math.random() * 0.65,
+        color: colors[i % colors.length],
+        orbitR: 22 + Math.random() * 34,
+      });
+    }
+  }
+
+  public spawnConfetti(x: number, y: number, count = 42) {
+    const palette = ['#ef4444', '#facc15', '#3b82f6', '#22c55e', '#f97316', '#ec4899', '#fffbeb'];
+    for (let i = 0; i < count; i++) {
+      const ang = -Math.PI * 0.85 + Math.random() * Math.PI * 0.7;
+      const spd = 95 + Math.random() * 195;
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 16,
+        y: y + (Math.random() - 0.5) * 10,
+        vx: Math.cos(ang) * spd + (Math.random() - 0.5) * 70,
+        vy: Math.sin(ang) * spd - 45,
+        age: 0,
+        life: 1.1 + Math.random() * 0.9,
+        size: 4 + Math.random() * 4,
+        color: palette[i % palette.length],
+        kind: 'confetti',
+        rot: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 14,
+        gravity: 245,
+      });
+    }
+  }
+
+  public spawnFloatText(x: number, y: number, text: string, color = '#fffbeb') {
+    this.floatTexts.push({
+      x,
+      y,
+      text,
+      color,
+      age: 0,
+      life: 1.35,
+    });
+  }
+
+  public spawnSparkles(x: number, y: number, count = 10, color = '#fde047') {
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+      const spd = 38 + Math.random() * 75;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 24,
+        age: 0,
+        life: 0.45 + Math.random() * 0.35,
+        size: 3 + Math.random() * 3.5,
+        color: i % 3 === 0 ? '#fffdf0' : color,
+        kind: 'sparkle',
+        rot: Math.random() * Math.PI,
+        rotSpeed: 5,
+        gravity: 40,
+      });
+    }
+  }
+
+  public spawnHearts(x: number, y: number, count = 6) {
+    for (let i = 0; i < count; i++) {
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 18,
+        y: y - 8 + (Math.random() - 0.5) * 8,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -38 - Math.random() * 40,
+        age: 0,
+        life: 0.95 + Math.random() * 0.45,
+        size: 9 + Math.random() * 4,
+        color: i % 2 === 0 ? '#f43f5e' : '#fb7185',
+        kind: 'heart',
+        rot: 0,
+        rotSpeed: 0,
+        gravity: -10,
+      });
+    }
+  }
+
+  public spawnCrumbs(x: number, y: number, count = 10) {
+    for (let i = 0; i < count; i++) {
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 16,
+        y: y - 10,
+        vx: (Math.random() - 0.5) * 65,
+        vy: -28 - Math.random() * 45,
+        age: 0,
+        life: 0.55 + Math.random() * 0.35,
+        size: 2.2 + Math.random() * 2.2,
+        color: i % 2 === 0 ? '#eab308' : '#fef08a',
+        kind: 'crumb',
+        rot: 0,
+        rotSpeed: 0,
+        gravity: 170,
+      });
+    }
+    this.ripples.push({ x, y: y + 4, radius: 6, maxRadius: 48, alpha: 0.65 });
+  }
+
+  public spawnBoostPuff(x: number, y: number, dir: Vec2) {
+    const isLeaf = Math.random() < 0.36;
+    const bx = x - dir.x * 10 + (Math.random() - 0.5) * 8;
+    const by = y + 2 - dir.y * 6 + (Math.random() - 0.5) * 6;
+    this.particles.push({
+      x: bx,
+      y: by,
+      vx: -dir.x * (22 + Math.random() * 28) + (Math.random() - 0.5) * 26,
+      vy: -dir.y * 12 - (isLeaf ? 16 : 6) + (Math.random() - 0.5) * 16,
+      age: 0,
+      life: isLeaf ? 0.65 : 0.42,
+      size: isLeaf ? 4.2 : 5 + Math.random() * 4,
+      color: isLeaf ? (Math.random() < 0.5 ? '#65a30d' : '#eab308') : '#f4e9cf',
+      kind: isLeaf ? 'leaf' : 'dust',
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 8,
+      gravity: isLeaf ? 38 : -14,
+    });
+  }
+
+  public getNearestAnimal(playerPos: Vec2, maxDist = 80): FriendlyAnimal | null {
+    let best: FriendlyAnimal | null = null;
+    let bestD = Infinity;
+    for (const an of this.animals) {
+      if (an.cooldown > 0) continue;
+      const d = Math.hypot(playerPos.x - an.pos.x, playerPos.y - an.pos.y);
+      if (d <= maxDist && d < bestD) {
+        bestD = d;
+        best = an;
+      }
+    }
+    return best;
+  }
+
+  public getAnimalAtPoint(wx: number, wy: number, maxDist = 48): FriendlyAnimal | null {
+    let best: FriendlyAnimal | null = null;
+    let bestD = Infinity;
+    for (const an of this.animals) {
+      const d = Math.hypot(wx - an.pos.x, wy - (an.pos.y - 6));
+      if (d <= maxDist && d < bestD) {
+        bestD = d;
+        best = an;
+      }
+    }
+    return best;
+  }
+
+  public interactAnimal(id: string, hasTreats: boolean): FriendlyAnimal | null {
+    const an = this.animals.find((a) => a.id === id);
+    if (!an || an.cooldown > 0) return null;
+    an.cooldown = 5.0;
+    const bonus = hasTreats ? 4 : 2;
+    if (an.kind === 'dog') {
+      this.spawnHearts(an.pos.x, an.pos.y - 12, 7);
+      this.spawnFloatText(an.pos.x, an.pos.y - 32, `+${bonus} Kč ❤️`, '#fda4af');
+    } else {
+      this.spawnCrumbs(an.pos.x, an.pos.y - 4, 12);
+      this.spawnFloatText(an.pos.x, an.pos.y - 30, `+${bonus} Kč 🦆`, '#fde047');
+    }
+    return an;
+  }
+
+  public getBallPosition(): Vec2 | null {
+    return this.ball ? this.ball.pos : null;
   }
 
   public triggerBell(x: number, y: number) {
@@ -830,8 +1378,20 @@ export class WorldSim {
     this.bubbles.set(npcId, { npcId, text, timer: 0, duration });
   }
 
-  public update(dt: number, playerPos: Vec2) {
+  public update(dt: number, playerPos: Vec2, opts?: WorldSimUpdateOptions): WorldSimUpdateResult {
     this.time += dt;
+    const collectedCoins: StreetCoinCollectEvent[] = [];
+    let goalScored = false;
+    let ballKicked = false;
+
+    const hasMagnet = Boolean(opts?.hasMagnet);
+    const magnetRadius = hasMagnet ? 135 : 65;
+
+    // Combo decay timer
+    if (this.comboTimer > 0) {
+      this.comboTimer = Math.max(0, this.comboTimer - dt);
+      if (this.comboTimer === 0) this.comboCount = 0;
+    }
 
     // 1. Update M131 "Hurvínek" railcar (guarded)
     if (this.hasTrain && this.railPath) {
@@ -967,10 +1527,50 @@ export class WorldSim {
       if (r.radius >= r.maxRadius) this.ripples.splice(i, 1);
     }
 
-    // 6. Speech bubbles
+    // 6. Speech bubbles (NPCs & pedestrians)
     for (const [id, b] of this.bubbles) {
       b.timer += dt;
       if (b.timer >= b.duration) this.bubbles.delete(id);
+    }
+    for (const [idx, b] of this.pedBubbles) {
+      b.timer += dt;
+      if (b.timer >= b.duration) this.pedBubbles.delete(idx);
+    }
+
+    // 6b. Organic ambient village chatter every ~8 s
+    this.chatterTimer -= dt;
+    if (this.chatterTimer <= 0) {
+      this.chatterTimer = 7.5 + Math.random() * 2.5;
+      const zoneId = this.mapData.zoneId ?? 'velke_brezno';
+      const lines = VILLAGE_CHATTER[zoneId] ?? VILLAGE_CHATTER.velke_brezno;
+      if (lines.length > 0) {
+        const line = lines[Math.floor(Math.random() * lines.length)];
+        const nearbyNpcs: NpcId[] = [];
+        if (opts?.npcPositions) {
+          for (const id of Object.keys(opts.npcPositions) as NpcId[]) {
+            const np = opts.npcPositions[id];
+            if (!np || this.bubbles.has(id)) continue;
+            if (Math.hypot(np.x - playerPos.x, np.y - playerPos.y) <= 520) {
+              nearbyNpcs.push(id);
+            }
+          }
+        }
+        const nearbyPeds: number[] = [];
+        this.pedestrians.forEach((ped, idx) => {
+          if (this.pedBubbles.has(idx)) return;
+          const pp = samplePolyline(ped.path, ped.dist);
+          if (Math.hypot(pp.x - playerPos.x, pp.y - playerPos.y) <= 460) {
+            nearbyPeds.push(idx);
+          }
+        });
+        if (nearbyNpcs.length > 0 && (nearbyPeds.length === 0 || Math.random() < 0.6)) {
+          const picked = nearbyNpcs[Math.floor(Math.random() * nearbyNpcs.length)];
+          this.showBubble(picked, line, 3.6);
+        } else if (nearbyPeds.length > 0) {
+          const picked = nearbyPeds[Math.floor(Math.random() * nearbyPeds.length)];
+          this.pedBubbles.set(picked, { pedIndex: picked, text: line, timer: 0, duration: 3.4 });
+        }
+      }
     }
 
     // 7. Drifting summer pollen specks
@@ -981,6 +1581,203 @@ export class WorldSim {
       if (s.y < 0) s.y += this.mapData.height;
       if (s.y > this.mapData.height) s.y -= this.mapData.height;
     }
+
+    // 8. Street Coins (magnet pull, collect, combo streak, 40 s respawn)
+    for (const coin of this.coins) {
+      if (coin.collectedAt !== null) {
+        if (this.time - coin.collectedAt >= 40) {
+          coin.collectedAt = null;
+          coin.pos.x = coin.homePos.x;
+          coin.pos.y = coin.homePos.y;
+          this.spawnSparkles(coin.pos.x, coin.pos.y - 6, 4, '#fde047');
+        }
+        continue;
+      }
+      const dx = playerPos.x - coin.pos.x;
+      const dy = playerPos.y - 6 - coin.pos.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= magnetRadius && dist > 1) {
+        const pull = (hasMagnet ? 320 : 210) * (1.25 - Math.min(1, dist / magnetRadius));
+        coin.pos.x += (dx / dist) * pull * dt;
+        coin.pos.y += (dy / dist) * pull * dt;
+      } else {
+        // Gentle settle back home if player walks away
+        coin.pos.x += (coin.homePos.x - coin.pos.x) * Math.min(1, dt * 2.5);
+        coin.pos.y += (coin.homePos.y - coin.pos.y) * Math.min(1, dt * 2.5);
+      }
+
+      if (Math.hypot(playerPos.x - coin.pos.x, playerPos.y - 6 - coin.pos.y) <= 22) {
+        coin.collectedAt = this.time;
+        this.comboCount = this.comboTimer > 0 ? this.comboCount + 1 : 1;
+        this.comboTimer = 3.5;
+        const amount = this.comboCount >= 2 ? 2 : 1;
+        const text =
+          this.comboCount >= 2 ? `+${amount} Kč COMBO!` : `+${amount} Kč`;
+        this.spawnSparkles(coin.pos.x, coin.pos.y - 8, this.comboCount >= 2 ? 12 : 8, '#facc15');
+        this.spawnFloatText(coin.pos.x, coin.pos.y - 26, text, this.comboCount >= 2 ? '#fde047' : '#fef9c3');
+        collectedCoins.push({
+          amount,
+          combo: this.comboCount,
+          pos: { x: coin.pos.x, y: coin.pos.y },
+        });
+      }
+    }
+
+    // 9. Kickable physics soccer ball & LIVE goals
+    if (this.ball) {
+      const b = this.ball;
+      if (b.kickCooldown > 0) b.kickCooldown = Math.max(0, b.kickCooldown - dt);
+      if (b.goalCooldown > 0) {
+        b.goalCooldown -= dt;
+        if (b.goalCooldown <= 0) {
+          b.goalCooldown = 0;
+          b.pos = { ...b.home };
+          b.vel = { x: 0, y: 0 };
+          b.spin = 0;
+          this.spawnSparkles(b.pos.x, b.pos.y - 4, 8, '#fffdf4');
+        }
+      } else {
+        const dx = b.pos.x - playerPos.x;
+        const dy = b.pos.y - playerPos.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= 22 && dist > 0.01 && b.kickCooldown <= 0) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const kickPower = (opts?.onBike ? 290 : 215) * (opts?.boosting ? 1.38 : 1);
+          const pdx = opts?.playerDir?.x ?? 0;
+          const pdy = opts?.playerDir?.y ?? 0;
+          const mixX = nx * 0.72 + pdx * 0.28;
+          const mixY = ny * 0.72 + pdy * 0.28;
+          const mLen = Math.hypot(mixX, mixY) || 1;
+          b.vel.x = (mixX / mLen) * kickPower;
+          b.vel.y = (mixY / mLen) * kickPower;
+          b.pos.x = playerPos.x + nx * 24;
+          b.pos.y = playerPos.y + ny * 24;
+          b.kickCooldown = 0.16;
+          ballKicked = true;
+          this.spawnSparkles(b.pos.x, b.pos.y, 5, '#fef3c7');
+        }
+
+        // Integrate physics + friction
+        b.pos.x += b.vel.x * dt;
+        b.pos.y += b.vel.y * dt;
+        const drag = Math.exp(-dt * 2.05);
+        b.vel.x *= drag;
+        b.vel.y *= drag;
+        const speed = Math.hypot(b.vel.x, b.vel.y);
+        if (speed < 4) {
+          b.vel.x = 0;
+          b.vel.y = 0;
+        }
+        b.spin += speed * dt * 0.14;
+
+        // Bounds & live goal detection
+        if (b.hasGoals && this.mapData.jiskraPitch) {
+          const jp = this.mapData.jiskraPitch;
+          const midY = jp.y + jp.h / 2;
+          const inGoalMouthY = Math.abs(b.pos.y - midY) <= 30;
+          if (inGoalMouthY && (b.pos.x <= jp.x + 8 || b.pos.x >= jp.x + jp.w - 8)) {
+            goalScored = true;
+            b.goalCooldown = 1.6;
+            b.vel = { x: b.vel.x * 0.15, y: b.vel.y * 0.15 };
+            this.spawnConfetti(b.pos.x, b.pos.y - 14, 52);
+            this.spawnFloatText(b.pos.x, b.pos.y - 34, 'GÓÓÓL! +5 Kč', '#fde047');
+          } else {
+            const minX = jp.x + 8;
+            const maxX = jp.x + jp.w - 8;
+            const minY = jp.y + 8;
+            const maxY = jp.y + jp.h - 8;
+            if (b.pos.x < minX) {
+              b.pos.x = minX;
+              b.vel.x = Math.abs(b.vel.x) * 0.72;
+            } else if (b.pos.x > maxX) {
+              b.pos.x = maxX;
+              b.vel.x = -Math.abs(b.vel.x) * 0.72;
+            }
+            if (b.pos.y < minY) {
+              b.pos.y = minY;
+              b.vel.y = Math.abs(b.vel.y) * 0.72;
+            } else if (b.pos.y > maxY) {
+              b.pos.y = maxY;
+              b.vel.y = -Math.abs(b.vel.y) * 0.72;
+            }
+          }
+        } else {
+          const leash = 260;
+          const hdx = b.pos.x - b.home.x;
+          const hdy = b.pos.y - b.home.y;
+          const hDist = Math.hypot(hdx, hdy);
+          if (hDist > leash) {
+            b.pos.x = b.home.x + (hdx / hDist) * leash;
+            b.pos.y = b.home.y + (hdy / hDist) * leash;
+            b.vel.x *= -0.58;
+            b.vel.y *= -0.58;
+          }
+        }
+      }
+    }
+
+    // 10. Friendly dogs & swimming ducks
+    for (const an of this.animals) {
+      if (an.cooldown > 0) an.cooldown = Math.max(0, an.cooldown - dt);
+      if (an.kind === 'duck') {
+        const prevX = an.pos.x;
+        an.pos.x = an.home.x + Math.sin(this.time * 0.55 + an.phase) * 14;
+        an.pos.y = an.home.y + Math.cos(this.time * 0.8 + an.phase * 1.3) * 5;
+        an.facing = an.pos.x >= prevX ? 1 : -1;
+      } else {
+        const dPlayer = Math.hypot(playerPos.x - an.pos.x, playerPos.y - an.pos.y);
+        if (dPlayer < 130) {
+          an.facing = playerPos.x >= an.pos.x ? 1 : -1;
+        }
+      }
+    }
+
+    // 11. Fluttering butterflies
+    for (const bf of this.butterflies) {
+      bf.pos.x = bf.home.x + Math.sin(this.time * bf.speed + bf.phase) * bf.orbitR;
+      bf.pos.y =
+        bf.home.y +
+        Math.cos(this.time * bf.speed * 1.3 + bf.phase) * (bf.orbitR * 0.55) +
+        Math.sin(this.time * 4.5 + bf.phase) * 5;
+    }
+
+    // 12. Warm fireflies (always gently drift, rendered in odpoledne/zlata)
+    for (const ff of this.fireflies) {
+      ff.x += (ff.vx + Math.sin(this.time * 1.4 + ff.phase) * 9) * dt;
+      ff.y += (ff.vy + Math.cos(this.time * 1.1 + ff.phase) * 7) * dt;
+      if (ff.x < 30) ff.x = this.mapData.width - 40;
+      if (ff.x > this.mapData.width - 30) ff.x = 40;
+      if (ff.y < 30) ff.y = this.mapData.height - 40;
+      if (ff.y > this.mapData.height - 30) ff.y = 40;
+    }
+
+    // 13. Particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.age += dt;
+      if (p.age >= p.life) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.vy += p.gravity * dt;
+      if (p.kind === 'confetti') {
+        p.vx *= Math.exp(-dt * 1.9);
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.rotSpeed * dt;
+    }
+
+    // 14. Floating texts
+    for (let i = this.floatTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatTexts[i];
+      ft.age += dt;
+      ft.y -= dt * 34;
+      if (ft.age >= ft.life) this.floatTexts.splice(i, 1);
+    }
+
+    return { collectedCoins, goalScored, ballKicked };
   }
 
   public isWalkableRoad(x: number, y: number): boolean {
@@ -1016,6 +1813,355 @@ export class WorldSim {
     const fx = startX + (endX - startX) * shuttle + Math.sin(this.time * 1.9) * 2.2;
     const fy = startY + (endY - startY) * shuttle;
     this.drawFerryBoat(ctx, fx, fy);
+  }
+
+  public drawDucks(ctx: CanvasRenderingContext2D, playerPos: Vec2) {
+    for (const an of this.animals) {
+      if (an.kind !== 'duck') continue;
+      this.drawDuck(ctx, an, playerPos);
+    }
+  }
+
+  private drawDuck(ctx: CanvasRenderingContext2D, an: FriendlyAnimal, playerPos: Vec2) {
+    ctx.save();
+    ctx.translate(an.pos.x, an.pos.y);
+    const bob = Math.sin(this.time * 4.2 + an.phase) * 1.1;
+
+    // Gentle expanding water ripple ring
+    const rr = 11 + Math.sin(this.time * 2.6 + an.phase) * 2.4;
+    ctx.strokeStyle = 'rgba(232, 248, 255, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, rr, rr * 0.52, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.scale(an.facing, 1);
+    // Body
+    ctx.fillStyle = an.color === '#1f6f54' ? '#d4d0c5' : an.color;
+    ctx.beginPath();
+    ctx.ellipse(0, bob, 7.5, 4.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(30, 42, 48, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // Wing feather accent
+    ctx.fillStyle = an.color === '#1f6f54' ? '#7a7568' : '#efe7d6';
+    ctx.beginPath();
+    ctx.ellipse(-1.5, -0.4 + bob, 4.2, 2.5, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    // Head
+    ctx.fillStyle = an.color === '#1f6f54' ? '#1f6f54' : an.color;
+    ctx.beginPath();
+    ctx.arc(6.5, -3.5 + bob, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    // Beak
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.moveTo(9.2, -4 + bob);
+    ctx.lineTo(13.2, -2.8 + bob);
+    ctx.lineTo(9.2, -1.8 + bob);
+    ctx.closePath();
+    ctx.fill();
+    // Eye
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(7.8, -4.3 + bob, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Subtle cue when player is nearby and duck can be fed
+    if (an.cooldown <= 0 && Math.hypot(playerPos.x - an.pos.x, playerPos.y - an.pos.y) <= 95) {
+      const cy = -17 + Math.sin(this.time * 5 + an.phase) * 2.5;
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🍞', 0, cy);
+    }
+    ctx.restore();
+  }
+
+  public drawCoinsAndBallAndDogs(ctx: CanvasRenderingContext2D, playerPos: Vec2) {
+    // 1. Spinning golden Březenské koruny
+    for (const coin of this.coins) {
+      if (coin.collectedAt !== null) continue;
+      this.drawStreetCoin(ctx, coin);
+    }
+
+    // 2. Friendly village dogs
+    for (const an of this.animals) {
+      if (an.kind !== 'dog') continue;
+      this.drawFriendlyDog(ctx, an, playerPos);
+    }
+
+    // 3. Kickable physics soccer ball
+    if (this.ball) {
+      this.drawSoccerBall(ctx, this.ball);
+    }
+  }
+
+  private drawStreetCoin(ctx: CanvasRenderingContext2D, coin: StreetCoin) {
+    ctx.save();
+    ctx.translate(coin.pos.x, coin.pos.y);
+    const bob = Math.sin(this.time * 4.2 + coin.phase) * 2.6;
+    const spin = 0.28 + 0.72 * Math.abs(Math.cos(this.time * 3.8 + coin.phase));
+
+    // Soft ground shadow
+    ctx.fillStyle = 'rgba(42, 34, 14, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 6.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle golden sparkle halo
+    const glow = ctx.createRadialGradient(0, -6 + bob, 1, 0, -6 + bob, 14);
+    glow.addColorStop(0, 'rgba(255, 224, 96, 0.48)');
+    glow.addColorStop(1, 'rgba(255, 214, 72, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, -6 + bob, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, -6 + bob);
+    ctx.scale(spin, 1);
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 1.9;
+    ctx.stroke();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(-1.2, -1.2, 4.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#92400e';
+    ctx.font = '800 7.5px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Kč', 0, 0.6);
+    ctx.restore();
+  }
+
+  private drawFriendlyDog(ctx: CanvasRenderingContext2D, an: FriendlyAnimal, playerPos: Vec2) {
+    ctx.save();
+    ctx.translate(an.pos.x, an.pos.y);
+    const wag = Math.sin(this.time * (an.cooldown > 0 ? 18 : 11) + an.phase) * 4;
+    const bounce = Math.abs(Math.sin(this.time * (an.cooldown > 0 ? 9 : 3.2) + an.phase)) * (an.cooldown > 0 ? 2.5 : 1);
+
+    // Shadow
+    ctx.fillStyle = 'rgba(34, 40, 24, 0.25)';
+    ctx.beginPath();
+    ctx.ellipse(1, 5, 11, 4.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.scale(an.facing, 1);
+    ctx.translate(0, -bounce);
+
+    // Wagging tail
+    ctx.strokeStyle = an.color;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-8, -3);
+    ctx.quadraticCurveTo(-13, -7, -14 + wag * 0.4, -12 + Math.abs(wag) * 0.3);
+    ctx.stroke();
+
+    // Paws
+    ctx.fillStyle = '#6c4528';
+    ctx.fillRect(-6, -1, 3.2, 5.5);
+    ctx.fillRect(3, -1, 3.2, 5.5);
+
+    // Warm furry body
+    ctx.fillStyle = an.color;
+    ctx.beginPath();
+    ctx.ellipse(0, -5, 9, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(58, 34, 18, 0.4)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Cute red collar
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(4, -9.5);
+    ctx.lineTo(6.5, -2.2);
+    ctx.stroke();
+
+    // Head + floppy ear + snout
+    ctx.fillStyle = an.color;
+    ctx.beginPath();
+    ctx.arc(8.5, -10.5, 5.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(58, 34, 18, 0.38)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.fillStyle = '#7c4a24';
+    ctx.beginPath();
+    ctx.ellipse(5.5, -9, 2.5, 4.4, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(13.5, -10, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(10.5, -11.5, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Gentle paw/heart cue when player is near and ready to pet
+    if (an.cooldown <= 0 && Math.hypot(playerPos.x - an.pos.x, playerPos.y - an.pos.y) <= 95) {
+      const cy = -24 + Math.sin(this.time * 5 + an.phase) * 2.5;
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🐾', 0, cy);
+    }
+    ctx.restore();
+  }
+
+  private drawSoccerBall(ctx: CanvasRenderingContext2D, ball: SoccerBall) {
+    ctx.save();
+    ctx.translate(ball.pos.x, ball.pos.y);
+
+    // Shadow
+    ctx.fillStyle = 'rgba(28, 36, 20, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(1.5, 5.5, 8.5, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(ball.spin);
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(0, -1, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Classic black pentagon patches
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(0, -1, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * 6.2, -1 + Math.sin(a) * 6.2, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  public drawButterfliesAndFireflies(ctx: CanvasRenderingContext2D, timeOfDay?: TimeOfDay) {
+    // Fluttering colorful butterflies
+    ctx.save();
+    for (const bf of this.butterflies) {
+      const flap = Math.abs(Math.sin(this.time * 16 + bf.phase));
+      ctx.save();
+      ctx.translate(bf.pos.x, bf.pos.y);
+      ctx.fillStyle = bf.color;
+      ctx.beginPath();
+      ctx.ellipse(-3 * flap - 1, -1, 3.6 * flap + 0.8, 2.4, -0.35, 0, Math.PI * 2);
+      ctx.ellipse(3 * flap + 1, -1, 3.6 * flap + 0.8, 2.4, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Warm glowing fireflies in afternoon / golden hour
+    if (timeOfDay === 'odpoledne' || timeOfDay === 'zlata') {
+      const intensity = timeOfDay === 'zlata' ? 1 : 0.55;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const ff of this.fireflies) {
+        const pulse = 0.45 + 0.55 * Math.sin(this.time * 3.4 + ff.phase);
+        const r = ff.radius * 4.2;
+        const g = ctx.createRadialGradient(ff.x, ff.y, 0.5, ff.x, ff.y, r);
+        g.addColorStop(0, `rgba(255, 246, 150, ${0.75 * intensity * pulse})`);
+        g.addColorStop(1, 'rgba(255, 224, 72, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ff.x, ff.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 252, 208, ${0.95 * intensity * pulse})`;
+        ctx.beginPath();
+        ctx.arc(ff.x, ff.y, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  public drawFxParticlesAndText(ctx: CanvasRenderingContext2D) {
+    // 1. Confetti, sparkles, hearts, crumbs, boost dust & leaves
+    for (const p of this.particles) {
+      const t = p.age / p.life;
+      const alpha = Math.max(0, 1 - t * t);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      if (p.kind === 'confetti') {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size * 0.6, -p.size * 0.35, p.size * 1.2, p.size * 0.7);
+      } else if (p.kind === 'sparkle') {
+        ctx.fillStyle = p.color;
+        const s = p.size * (1 - t * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(0, -s);
+        ctx.lineTo(s * 0.3, -s * 0.3);
+        ctx.lineTo(s, 0);
+        ctx.lineTo(s * 0.3, s * 0.3);
+        ctx.lineTo(0, s);
+        ctx.lineTo(-s * 0.3, s * 0.3);
+        ctx.lineTo(-s, 0);
+        ctx.lineTo(-s * 0.3, -s * 0.3);
+        ctx.closePath();
+        ctx.fill();
+      } else if (p.kind === 'heart') {
+        ctx.font = `${Math.round(p.size)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('❤️', 0, 0);
+      } else if (p.kind === 'crumb') {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === 'leaf') {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size * (0.7 + t * 0.8), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 2. Floating reward text
+    for (const ft of this.floatTexts) {
+      const t = ft.age / ft.life;
+      const alpha = t < 0.72 ? 1 : Math.max(0, (1 - t) / 0.28);
+      const scale = t < 0.14 ? 0.75 + (t / 0.14) * 0.38 : 1.04 - t * 0.08;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(ft.x, ft.y);
+      ctx.scale(scale, scale);
+      ctx.font = '800 14px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(36, 24, 10, 0.88)';
+      ctx.strokeText(ft.text, 0, 0);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, 0, 0);
+      ctx.restore();
+    }
   }
 
   private drawFerryBoat(ctx: CanvasRenderingContext2D, x: number, y: number) {
@@ -1541,6 +2687,15 @@ export class WorldSim {
       const fadeOut = Math.min(1, (b.duration - b.timer) / 0.45);
       const alpha = Math.max(0, Math.min(fadeIn, fadeOut));
       drawBubble(ctx, pos.x, pos.y - 48, b.text, alpha);
+    }
+    for (const [idx, b] of this.pedBubbles) {
+      const ped = this.pedestrians[idx];
+      if (!ped) continue;
+      const pp = samplePolyline(ped.path, ped.dist);
+      const fadeIn = Math.min(1, b.timer / 0.18);
+      const fadeOut = Math.min(1, (b.duration - b.timer) / 0.45);
+      const alpha = Math.max(0, Math.min(fadeIn, fadeOut));
+      drawBubble(ctx, pp.x, pp.y - 36, b.text, alpha);
     }
   }
 }
@@ -2124,6 +3279,149 @@ export function drawNpc(
   ctx.restore();
 }
 
+export function getLiveEventDrawPos(event: LiveEventState, time: number): Vec2 {
+  if (event.kind === 'runaway_peacock') {
+    return {
+      x: event.pos.x + Math.sin(time * 2.1) * 18,
+      y: event.pos.y + Math.cos(time * 3.1) * 9,
+    };
+  }
+  return event.pos;
+}
+
+export function drawLiveEvent(ctx: CanvasRenderingContext2D, event: LiveEventState, time: number) {
+  const ep = getLiveEventDrawPos(event, time);
+  const pulse = 0.5 + 0.5 * Math.sin(time * 4.5);
+  const bob = Math.sin(time * 3.8) * 4.5;
+
+  ctx.save();
+  ctx.translate(ep.x, ep.y);
+
+  // Pulsing golden beacon ring
+  const ringR = 26 + pulse * 16;
+  ctx.strokeStyle = `rgba(250, 204, 21, ${0.85 - pulse * 0.4})`;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(0, 6, ringR, ringR * 0.62, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const glow = ctx.createRadialGradient(0, -6, 3, 0, -6, 34 + pulse * 8);
+  glow.addColorStop(0, 'rgba(254, 240, 138, 0.72)');
+  glow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, -6, 34 + pulse * 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ground shadow
+  ctx.fillStyle = 'rgba(42, 30, 12, 0.25)';
+  ctx.beginPath();
+  ctx.ellipse(0, 7, 13, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Special playful balloon string animation
+  if (event.kind === 'lost_balloon') {
+    const sway = Math.sin(time * 2.8) * 5;
+    ctx.strokeStyle = '#7c2d12';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 6);
+    ctx.quadraticCurveTo(sway * 0.6, -12, sway, -24 + bob);
+    ctx.stroke();
+    ctx.fillStyle = '#fff9e6';
+    ctx.beginPath();
+    ctx.arc(sway, -28 + bob, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    ctx.font = '20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(event.icon, sway, -27 + bob);
+  } else {
+    // Medallion badge with bobbing icon
+    ctx.fillStyle = '#fffbeb';
+    ctx.beginPath();
+    ctx.arc(0, -10 + bob, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+    ctx.font = '20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(event.icon, 0, -9 + bob);
+  }
+
+  // Sparkle satellites
+  for (let i = 0; i < 3; i++) {
+    const ang = time * 2.6 + (i * Math.PI * 2) / 3;
+    const sx = Math.cos(ang) * 23;
+    const sy = -12 + bob + Math.sin(ang) * 12;
+    ctx.fillStyle = '#fffdf0';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Compact reward badge label
+  const tag = `${event.title} · +${event.rewardCoins} Kč`;
+  ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
+  const tw = ctx.measureText(tag).width + 14;
+  ctx.fillStyle = 'rgba(42, 26, 8, 0.88)';
+  roundRect(ctx, -tw / 2, 16, tw, 18, 9);
+  ctx.fill();
+  ctx.fillStyle = '#fde047';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(tag, 0, 25.5);
+  ctx.restore();
+}
+
+export function drawBreadcrumbArrow(
+  ctx: CanvasRenderingContext2D,
+  playerPos: Vec2,
+  targetPos: Vec2,
+  time: number,
+  isEvent: boolean
+) {
+  const dx = targetPos.x - playerPos.x;
+  const dy = targetPos.y - playerPos.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 95) return;
+
+  const angle = Math.atan2(dy, dx);
+  const pulse = Math.sin(time * 5.2) * 3.5;
+  const orbitR = 52 + pulse;
+  const ax = playerPos.x + Math.cos(angle) * orbitR;
+  const ay = playerPos.y - 10 + Math.sin(angle) * orbitR;
+
+  ctx.save();
+  ctx.translate(ax, ay);
+  ctx.rotate(angle);
+
+  // Soft golden halo
+  ctx.fillStyle = isEvent ? 'rgba(250, 204, 21, 0.34)' : 'rgba(253, 224, 71, 0.24)';
+  ctx.beginPath();
+  ctx.arc(0, 0, isEvent ? 12 : 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp glowing chevron arrow
+  ctx.fillStyle = isEvent ? '#facc15' : '#fef08a';
+  ctx.strokeStyle = isEvent ? '#92400e' : '#854d0e';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(9, 0);
+  ctx.lineTo(-5, -6.5);
+  ctx.lineTo(-2, 0);
+  ctx.lineTo(-5, 6.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawPlayer(
   ctx: CanvasRenderingContext2D,
   hero: HeroDef,
@@ -2131,16 +3429,111 @@ export function drawPlayer(
   dir: Vec2,
   moving: boolean,
   onBike: boolean,
-  time: number
+  time: number,
+  boosting = false,
+  cosmetics?: PlayerCosmetics
 ) {
   ctx.save();
   ctx.translate(pos.x, pos.y);
   const facingRight = dir.x >= -0.05;
+  const hat = cosmetics?.hat ?? 'none';
+  const glasses = Boolean(cosmetics?.glasses);
+
+  // Lively squash-and-stretch bounce when walking / boosting!
+  const freq = boosting ? 19 : onBike ? 14 : 12;
+  const bounceWave = moving ? Math.sin(time * freq) : 0;
+  const stretchAmp = boosting ? 0.085 : moving ? 0.045 : 0.014;
+  const sx = 1 - bounceWave * stretchAmp;
+  const sy = 1 + bounceWave * stretchAmp;
+  ctx.scale(sx, sy);
+
+  const drawHatAndGlasses = (
+    hx: number,
+    hy: number,
+    eyeXLeft: number,
+    eyeXRight: number,
+    eyeY: number,
+    singleSideView: boolean
+  ) => {
+    if (glasses) {
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.1;
+      if (singleSideView) {
+        roundRect(ctx, eyeXRight - 2.6, eyeY - 2, 5.2, 3.6, 1.2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(eyeXRight - 2.6, eyeY - 0.6);
+        ctx.lineTo(hx - 4, eyeY - 1.2);
+        ctx.stroke();
+      } else {
+        roundRect(ctx, eyeXLeft - 2.4, eyeY - 1.8, 4.8, 3.5, 1.1);
+        ctx.fill();
+        ctx.stroke();
+        roundRect(ctx, eyeXRight - 2.4, eyeY - 1.8, 4.8, 3.5, 1.1);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(eyeXLeft + 2.4, eyeY - 0.5);
+        ctx.lineTo(eyeXRight - 2.4, eyeY - 0.5);
+        ctx.stroke();
+      }
+      // Subtle lens glint
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
+      ctx.fillRect(eyeXRight - 1.4, eyeY - 1.1, 1.8, 1.1);
+    }
+
+    if (hat === 'cap') {
+      // Blue-and-gold baseball cap!
+      ctx.fillStyle = '#1d4ed8';
+      ctx.beginPath();
+      ctx.arc(hx, hy - 3, 8.7, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1e3a8a';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // Gold visor brim facing right (bike view flips via parent scale)
+      const brimDir = singleSideView ? 1 : facingRight ? 1 : -1;
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.ellipse(hx + brimDir * 5.8, hy - 3.2, 6.2, 2.3, brimDir * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // Golden emblem dot
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(hx + brimDir * 2.5, hy - 7.5, 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (hat === 'crown') {
+      // Cheerful daisy / marigold flower crown!
+      ctx.strokeStyle = '#4d7c0f';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(hx, hy - 4.2, 8.8, 2.6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      const blooms = [-6.5, -2.2, 2.2, 6.5];
+      blooms.forEach((bx, idx) => {
+        const by = hy - 5.2 - (idx === 1 || idx === 2 ? 1.4 : 0);
+        const isMarigold = idx % 2 === 1;
+        ctx.fillStyle = isMarigold ? '#f59e0b' : '#ffffff';
+        ctx.beginPath();
+        ctx.arc(hx + bx, by, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isMarigold ? '#fef08a' : '#facc15';
+        ctx.beginPath();
+        ctx.arc(hx + bx, by, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+  };
 
   if (onBike) {
     // Detailed Czech touring bicycle mode!
-    const pedal = moving ? Math.sin(time * 14) * 3 : 0;
-    const bob = moving ? Math.abs(Math.sin(time * 14)) * 1.6 : 0;
+    const pedal = moving ? Math.sin(time * (boosting ? 20 : 14)) * 3 : 0;
+    const bob = moving ? Math.abs(Math.sin(time * (boosting ? 20 : 14))) * 1.6 : 0;
 
     // Ground shadow
     ctx.fillStyle = 'rgba(34, 42, 24, 0.28)';
@@ -2150,11 +3543,11 @@ export function drawPlayer(
 
     ctx.save();
     if (!facingRight) ctx.scale(-1, 1);
-    const lean = moving ? 0.08 : 0;
+    const lean = boosting ? 0.14 : moving ? 0.08 : 0;
     ctx.rotate(lean);
 
     // Spinning spoked wheels
-    const wheelAngle = moving ? time * 14 : 0;
+    const wheelAngle = moving ? time * (boosting ? 22 : 14) : 0;
     for (const wx of [-13, 13]) {
       ctx.fillStyle = '#2d2f33';
       ctx.beginPath();
@@ -2253,11 +3646,13 @@ export function drawPlayer(
     ctx.beginPath();
     ctx.arc(4.8, -34.5 - bob, 1.3, 0, Math.PI * 2);
     ctx.fill();
+
+    drawHatAndGlasses(1, -35 - bob, 4.8, 4.8, -34.5 - bob, true);
     ctx.restore();
   } else {
     // Animated walking hero with backpack
-    const stride = moving ? Math.sin(time * 12) : 0;
-    const bob = moving ? Math.abs(Math.sin(time * 12)) * 2.4 : Math.sin(time * 3) * 0.8;
+    const stride = moving ? Math.sin(time * (boosting ? 18 : 12)) : 0;
+    const bob = moving ? Math.abs(Math.sin(time * (boosting ? 18 : 12))) * (boosting ? 3.2 : 2.4) : Math.sin(time * 3) * 0.8;
 
     // Ground shadow
     ctx.fillStyle = 'rgba(34, 42, 24, 0.3)';
@@ -2321,6 +3716,8 @@ export function drawPlayer(
     ctx.arc(-2.8 + eyeShift, -29.5 - bob, 1.3, 0, Math.PI * 2);
     ctx.arc(2.8 + eyeShift, -29.5 - bob, 1.3, 0, Math.PI * 2);
     ctx.fill();
+
+    drawHatAndGlasses(0, -30 - bob, -2.8 + eyeShift, 2.8 + eyeShift, -29.5 - bob, false);
   }
 
   ctx.restore();

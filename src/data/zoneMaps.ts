@@ -1,4 +1,4 @@
-import type { LandmarkId, WorldMapData, ZoneId, ZonePortal } from '../types/game';
+import type { LandmarkId, Vec2, WorldMapData, ZoneId, ZonePortal } from '../types/game';
 import rawVelkeBrezno from './velkeBreznoMap.json';
 import rawValtirov from './valtirovMap.json';
 import rawPovrly from './povrlyMap.json';
@@ -141,4 +141,32 @@ export function getZoneForLandmark(landmarkId: LandmarkId): ZoneId {
   if (landmarkId.startsWith('povrly_')) return 'povrly';
   if (landmarkId.startsWith('zubrnice_')) return 'zubrnice';
   return 'velke_brezno';
+}
+
+// Compute natural arrival spot right beside the matching portal (never bouncing directly onto the trigger!)
+export function getArrivalSpawn(fromZone: ZoneId | null, targetZone: ZoneId): Vec2 {
+  const targetMap = getZoneMap(targetZone);
+  const matchingPortal = fromZone
+    ? targetMap.portals?.find((p) => p.targetZone === fromZone)
+    : undefined;
+
+  if (matchingPortal) {
+    // Nudge slightly inward toward map center so the player lands cleanly beside the signpost
+    const dx = targetMap.width * 0.5 - matchingPortal.pos.x;
+    const dy = targetMap.height * 0.5 - matchingPortal.pos.y;
+    const len = Math.hypot(dx, dy) || 1;
+    return {
+      x: Math.round(matchingPortal.pos.x + (dx / len) * 62),
+      y: Math.round(matchingPortal.pos.y + (dy / len) * 62),
+    };
+  }
+
+  const spawnAnchor = targetMap.anchors[ZONES[targetZone].spawnAnchor];
+  if (spawnAnchor) {
+    return { x: spawnAnchor.interactPos.x, y: spawnAnchor.interactPos.y + 20 };
+  }
+  const firstAnchor = Object.values(targetMap.anchors)[0];
+  return firstAnchor
+    ? { x: firstAnchor.interactPos.x, y: firstAnchor.interactPos.y + 20 }
+    : { x: targetMap.width / 2, y: targetMap.height / 2 };
 }

@@ -216,6 +216,7 @@ export interface WorldMapData {
   ropikPos?: Vec2;
   jiskraPitch?: Rect;
   signposts: { text: string; sub?: string; x: number; y: number }[];
+  extraMarks?: { text: string; icon?: string; x: number; y: number }[];
   collectiblePositions?: Partial<Record<CollectibleId, Vec2>>;
 }
 
@@ -344,6 +345,57 @@ export interface QuestRuntimeState {
 
 export type RadioVariantId = 'slavnostni' | 'babicka' | 'cibich';
 
+export type ShopItemId =
+  | 'turbo_bike'
+  | 'coin_magnet'
+  | 'animal_treats'
+  | 'cosmetic_glasses'
+  | 'cosmetic_cap'
+  | 'cosmetic_crown';
+
+export type AchievementId =
+  | 'duck_boss'
+  | 'dog_friend'
+  | 'street_scorer'
+  | 'event_hunter'
+  | 'valley_reporter'
+  | 'local_patron';
+
+export interface PolaroidPhoto {
+  id: string;
+  dataUrl: string;
+  caption: string;
+  zoneId: ZoneId;
+  takenAt: number;
+}
+
+export type LiveEventKind =
+  | 'runaway_peacock'
+  | 'fresh_pastries'
+  | 'lost_balloon'
+  | 'golden_photo';
+
+export interface LiveEventState {
+  id: string;
+  kind: LiveEventKind;
+  zoneId: ZoneId;
+  title: string;
+  subtitle: string;
+  icon: string;
+  pos: Vec2;
+  rewardCoins: number;
+  rewardFame: number;
+  expiresAt: number;
+}
+
+export interface PlayerFunStats {
+  ducksFed: number;
+  dogsPetted: number;
+  streetGoals: number;
+  eventsWon: number;
+  photosTaken: number;
+}
+
 export interface GameState {
   phase: 'title' | 'playing' | 'ending';
   heroId: HeroId;
@@ -364,6 +416,14 @@ export interface GameState {
   radioVariant: RadioVariantId | null;
   bellRings: number;
   records: GameRecords;
+  coins: number;
+  fame: number;
+  ownedShopItems: ShopItemId[];
+  equippedHat: 'none' | 'cap' | 'crown';
+  equippedGlasses: boolean;
+  achievements: AchievementId[];
+  stats: PlayerFunStats;
+  photos: PolaroidPhoto[];
   startedAt: number;
   finishedAt: number | null;
 }

@@ -82,15 +82,15 @@ export const EXTRA_LANDMARKS: Partial<Record<string, LandmarkDef>> = {
   povrly_nestedice: {
     id: 'povrly_nestedice',
     zoneId: 'povrly',
-    name: 'Neštědice žst. & rozcestí Povrly',
-    shortName: 'Neštědice · Povrly',
-    address: 'Neštědice / Povrly',
+    name: 'Obecní úřad Povrly (Mírová 165/7)',
+    shortName: 'Povrly · ObÚ',
+    address: 'Mírová 165/7, 403 32 Povrly',
     description:
-      'Živý sousedský uzel na druhém břehu Labe, kde se potkávají vlaky do Děčína, cyklisté i návštěvníci oblíbeného koupaliště Povrly.',
-    icon: '🚉',
+      'Skutečné centrum obce Povrly nedaleko vlakového nádraží a cesty od Neštědic. Právě tady úřaduje starosta Dalibor s výhledem přes Labe.',
+    icon: '🏛️',
     color: '#1d4ed8',
     funFact:
-      'Povrly leží v údolí pod Kozím vrchem hned naproti Velkému Březnu. Kromě přívozu jsou známé i svým přírodním koupalištěm v údolí Lužeckého potoka.',
+      'Obecní úřad Povrly sídlí na adrese Mírová 165/7 nedaleko nádraží Povrly. Na východě vede údolní cesta do Českého středohoří, na západě leží Neštědice a Kozí vrch (379 m n. m.).',
   },
   povrly_kozivrch: {
     id: 'povrly_kozivrch',
@@ -203,7 +203,7 @@ export const EXTRA_NPCS: Partial<Record<string, NpcDef>> = {
     id: 'dalibor',
     zoneId: 'povrly',
     name: 'Starosta Dalibor',
-    role: 'Obec Povrly (naproti přes Labe)',
+    role: 'Starosta obce Povrly (Mírová 165/7)',
     landmarkId: 'povrly_nestedice',
     portrait: `${ASSET_BASE}portrait-dalibor.jpg`,
     shirtColor: '#1d4ed8',

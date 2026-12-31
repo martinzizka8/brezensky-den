@@ -9,6 +9,7 @@ import {
   RADIO_VARIANTS,
 } from '../data/worldContent';
 import { ZONES, ZONE_ORDER } from '../data/zoneMaps';
+import { ACHIEVEMENTS, getRankForFame } from '../data/funContent';
 import { CharacterAvatar } from './CharacterAvatar';
 
 interface EndingModalProps {
@@ -66,10 +67,10 @@ export const EndingModal: React.FC<EndingModalProps> = ({
   const elapsed = (gameState.finishedAt ?? Date.now()) - gameState.startedAt;
   const totalLandmarks = Object.keys(LANDMARKS).length;
   const totalPostcards = Object.keys(POSTCARDS).length;
-  const rankTitle =
-    gameState.visitedZones.length === ZONE_ORDER.length && questsDone >= 10
-      ? 'Legenda Velkobřezenska'
-      : 'Čestný zvoník a posel Velkobřezenska';
+  const rankInfo = getRankForFame(gameState.fame);
+  const rankTitle = rankInfo.current.title;
+  const earnedAchievements = gameState.achievements.length;
+  const totalAchievements = ACHIEVEMENTS.length;
 
   const handleDownloadDiploma = useCallback(() => {
     const canvas = document.createElement('canvas');
@@ -174,10 +175,25 @@ export const EndingModal: React.FC<EndingModalProps> = ({
 
     ctx.fillStyle = '#92400e';
     ctx.font = '700 21px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(`získává čestný titul „${rankTitle}“`, 600, 346);
+    ctx.fillText(`získává březenskou hodnost ${rankInfo.current.icon} „${rankTitle}“`, 600, 344);
+
+    // Subtle coins / fame / achievements ribbon
+    drawRoundedRect(ctx, 315, 360, 570, 26, 13);
+    ctx.fillStyle = 'rgba(254, 243, 220, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(217, 119, 6, 0.36)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#78350f';
+    ctx.font = '700 13.5px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(
+      `🪙 ${gameState.coins} Kč   •   ✨ ${gameState.fame} slávy   •   🌟 Úspěchy: ${earnedAchievements} / ${totalAchievements}`,
+      600,
+      373,
+    );
 
     // Village badge strip (4 villages)
-    const stripY = 390;
+    const stripY = 398;
     const badgeW = 228;
     const badgeH = 54;
     const gap = 16;
@@ -339,7 +355,18 @@ export const EndingModal: React.FC<EndingModalProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-  }, [gameState, hero.name, questsDone, elapsed, totalLandmarks, totalPostcards, rankTitle]);
+  }, [
+    gameState,
+    hero.name,
+    questsDone,
+    elapsed,
+    totalLandmarks,
+    totalPostcards,
+    rankInfo.current.icon,
+    rankTitle,
+    earnedAchievements,
+    totalAchievements,
+  ]);
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Zámecká slavnost">
@@ -408,8 +435,22 @@ export const EndingModal: React.FC<EndingModalProps> = ({
             />
             <div style={{ textAlign: 'left' }}>
               <div style={{ fontWeight: 800, fontSize: 14 }}>{hero.name}</div>
-              <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{rankTitle}</div>
+              <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
+                {rankInfo.current.icon} {rankTitle}
+              </div>
             </div>
+          </div>
+
+          <div className="ending-fame-strip">
+            <span>
+              🪙 <strong>{gameState.coins} Kč</strong>
+            </span>
+            <span>
+              ✨ <strong>{gameState.fame}</strong> slávy
+            </span>
+            <span>
+              🌟 <strong>{earnedAchievements} / {totalAchievements}</strong> úspěchů
+            </span>
           </div>
 
           <div className="ending-stats">

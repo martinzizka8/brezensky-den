@@ -1,7 +1,15 @@
-import React, { useMemo } from 'react';
-import type { GameState, LandmarkId, ToastMessage, WorldMapData, ZoneId } from '../types/game';
+import React, { useEffect, useMemo, useState } from 'react';
+import type {
+  GameState,
+  LandmarkId,
+  LiveEventState,
+  ToastMessage,
+  WorldMapData,
+  ZoneId,
+} from '../types/game';
 import { HEROES, ITEMS, LANDMARKS, QUESTS, QUEST_ORDER, TIME_LABELS } from '../data/worldContent';
 import { ZONES, ZONE_ORDER } from '../data/zoneMaps';
+import { getRankForFame } from '../data/funContent';
 import { CharacterAvatar } from './CharacterAvatar';
 
 interface HudProps {
@@ -10,6 +18,9 @@ interface HudProps {
   muted: boolean;
   musicEnabled: boolean;
   toasts: ToastMessage[];
+  liveEvent?: LiveEventState | null;
+  onDismissLiveEvent?: () => void;
+  onOpenShop: () => void;
   onToggleMute: () => void;
   onToggleMusic: () => void;
   onTravelZone: (zoneId: ZoneId) => void;
@@ -80,6 +91,9 @@ export const Hud: React.FC<HudProps> = ({
   muted,
   musicEnabled,
   toasts,
+  liveEvent,
+  onDismissLiveEvent,
+  onOpenShop,
   onToggleMute,
   onToggleMusic,
   onTravelZone,
@@ -89,6 +103,21 @@ export const Hud: React.FC<HudProps> = ({
   onFocusActiveQuest,
 }) => {
   const hero = HEROES[gameState.heroId];
+  const rankInfo = useMemo(() => getRankForFame(gameState.fame), [gameState.fame]);
+  const [nowTs, setNowTs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!liveEvent) return undefined;
+    setNowTs(Date.now());
+    const timer = window.setInterval(() => {
+      setNowTs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [liveEvent]);
+
+  const liveEventSecLeft = liveEvent
+    ? Math.max(0, Math.ceil((liveEvent.expiresAt - nowTs) / 1000))
+    : 0;
   const completedCount = QUEST_ORDER.filter(
     (qId) => gameState.quests[qId].status === 'completed',
   ).length;
@@ -131,7 +160,16 @@ export const Hud: React.FC<HudProps> = ({
             ring="apricot"
           />
           <div className="hud-hero-meta">
-            <div className="hud-hero-name">{hero.name}</div>
+            <div className="hud-hero-name-row">
+              <span className="hud-hero-name">{hero.name}</span>
+              <span
+                className="hud-rank-badge"
+                title={`${rankInfo.current.title} (${gameState.fame} slávy)`}
+                aria-label={`Hodnost: ${rankInfo.current.title}`}
+              >
+                {rankInfo.current.icon}
+              </span>
+            </div>
             <div className="hud-badges">
               <span className="hud-chip chip-apricot">
                 <span aria-hidden="true">{timeInfo.icon}</span>{' '}
@@ -142,6 +180,16 @@ export const Hud: React.FC<HudProps> = ({
                 <span aria-hidden="true">✓</span> {completedCount} / {QUEST_ORDER.length}
                 <span className="hud-chip-desktop"> úkolů</span>
               </span>
+              <button
+                type="button"
+                className="hud-coin-btn"
+                onClick={onOpenShop}
+                title="Otevřít Březenský krámek"
+                aria-label={`Otevřít Březenský krámek, máte ${gameState.coins} korun`}
+              >
+                <span aria-hidden="true">🪙</span>
+                <span>{gameState.coins} Kč</span>
+              </button>
             </div>
           </div>
         </div>
@@ -212,9 +260,43 @@ export const Hud: React.FC<HudProps> = ({
         })}
       </nav>
 
+      {/* Active Bleskovka Live Event Banner */}
+      {liveEvent && (
+        <div
+          className="bleskovka-banner hud-interactive"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="bleskovka-icon" aria-hidden="true">
+            {liveEvent.icon}
+          </span>
+          <div className="bleskovka-body">
+            <div className="bleskovka-kicker">
+              <span>⚡ Bleskovka</span>
+              <span className="bleskovka-timer">{liveEventSecLeft} s</span>
+            </div>
+            <div className="bleskovka-title">{liveEvent.title}</div>
+            <div className="bleskovka-sub">
+              {liveEvent.subtitle} · <strong>+{liveEvent.rewardCoins} Kč</strong>
+            </div>
+          </div>
+          {onDismissLiveEvent && (
+            <button
+              type="button"
+              className="bleskovka-close"
+              onClick={onDismissLiveEvent}
+              aria-label="Zavřít bleskovku"
+              title="Zavřít"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Top-center: Toasts */}
       {toasts.length > 0 && (
-        <div className="toast-stack" aria-live="polite">
+        <div className={`toast-stack ${liveEvent ? 'has-bleskovka' : ''}`} aria-live="polite">
           {toasts.map((toast) => (
             <div key={toast.id} className={`toast-item kind-${toast.kind}`}>
               <span className="toast-icon">{toast.icon}</span>

@@ -7,9 +7,9 @@ const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, '../src/data');
 
 const OVERPASS_ENDPOINTS = [
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass-api.de/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
 ];
 
 const METERS_PER_DEG_LAT = 111320;
@@ -156,7 +156,7 @@ function classifyRoad(tags = {}) {
   const name = (tags.name || '').toLowerCase();
   if (hw === 'cycleway' || tags.bicycle === 'designated' || name.includes('labsk')) return 'cycleway';
   if (['primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link', 'trunk'].includes(hw)) return 'main';
-  if (['footway', 'path', 'pedestrian', 'steps', 'track'].includes(hw)) return 'footway';
+  if (['footway', 'path', 'pedestrian', 'steps', 'track', 'bridleway'].includes(hw)) return 'footway';
   if (hw === 'service') return 'service';
   return 'local';
 }
@@ -168,9 +168,9 @@ async function queryOverpass(query) {
       const res = await fetch(ep, {
         method: 'POST',
         headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; VelkobrezenskyDen/1.0)',
-          Accept: 'application/json,text/plain,*/*',
-          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          'User-Agent': 'VelkobrezenskyDen/2.0',
+          Accept: '*/*',
+          'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: 'data=' + encodeURIComponent(query),
       });
@@ -179,13 +179,13 @@ async function queryOverpass(query) {
         console.log(`  Overpass OK from ${new URL(ep).hostname}`);
         return JSON.parse(txt);
       }
-      console.warn(`  WARN ${new URL(ep).hostname} -> HTTP ${res.status} (${txt.slice(0, 120).replace(/\s+/g, ' ')})`);
+      console.warn(`  WARN ${new URL(ep).hostname} -> HTTP ${res.status}`);
       lastErr = new Error(`${ep} -> HTTP ${res.status}`);
     } catch (err) {
       console.warn(`  WARN ${new URL(ep).hostname} -> ${err.message}`);
       lastErr = err;
     }
-    await sleep(1200);
+    await sleep(1000);
   }
   throw lastErr || new Error('All Overpass mirrors failed');
 }
@@ -216,25 +216,105 @@ function generateTrees(w, h, parkPolygons, riverPolygons, buildings, roads, anch
     return false;
   };
 
-  for (let i = 0; i < 620 && trees.length < 130; i++) {
-    const x = Math.round(60 + rng() * (w - 120));
-    const y = Math.round(60 + rng() * (h - 120));
+  for (let i = 0; i < 820 && trees.length < 155; i++) {
+    const x = Math.round(50 + rng() * (w - 100));
+    const y = Math.round(50 + rng() * (h - 100));
     const pt = { x, y };
     if (riverPolygons.some((rp) => pointInPolygon(pt, rp.points))) continue;
     if (Object.values(anchors).some((a) => dist(pt, a.interactPos) < 62 || pointInRect(pt, a.footprint, 20))) continue;
     if (oval && Math.hypot((x - oval.cx) / (oval.rx + 28), (y - oval.cy) / (oval.ry + 28)) < 1) continue;
     if (buildings.some((b) => pointInPolygon(pt, b.points))) continue;
-    if (nearRoad(pt, 30)) continue;
-    if (trees.some((t) => dist(pt, t) < 42)) continue;
+    if (nearRoad(pt, 28)) continue;
+    if (trees.some((t) => dist(pt, t) < 38)) continue;
     const inPark = parkPolygons.some((p) => (p.kind === 'forest' || p.kind === 'park') && pointInPolygon(pt, p.points));
-    if (!inPark && rng() > 0.3) continue;
-    trees.push({ x, y, r: Math.round(14 + rng() * 14), shade: Math.round((rng() * 0.4 + 0.7) * 100) / 100 });
+    if (!inPark && rng() > 0.34) continue;
+    trees.push({ x, y, r: Math.round(13 + rng() * 14), shade: Math.round((rng() * 0.4 + 0.7) * 100) / 100 });
   }
   return trees;
 }
 
-async function buildZone(cfg) {
-  console.log(`\n=== Building zone: ${cfg.zoneId} ===`);
+// Compute real north/south Labe bank arrays from clipped polygon vertices
+function extractLabeBanks(poly, w, h) {
+  if (!poly || poly.length < 4) return { south: [], north: [] };
+  const bins = 12;
+  const north = [];
+  const south = [];
+  for (let i = 0; i <= bins; i++) {
+    const tx = (w * i) / bins;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let k = 0; k < poly.length; k++) {
+      const a = poly[k];
+      const b = poly[(k + 1) % poly.length];
+      if ((a.x <= tx && b.x >= tx) || (b.x <= tx && a.x >= tx)) {
+        const dx = b.x - a.x;
+        const y = Math.abs(dx) < 1e-6 ? (a.y + b.y) / 2 : a.y + ((b.y - a.y) * (tx - a.x)) / dx;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    if (minY < Infinity && maxY > -Infinity && maxY - minY > 8) {
+      north.push(roundPt({ x: tx, y: clamp(minY, 0, h) }));
+      south.push(roundPt({ x: tx, y: clamp(maxY, 0, h) }));
+    }
+  }
+  return { north, south };
+}
+
+// Extended verified Labe bank fallback (NW Valtířov -> E Povrly) in case way 30788644 fails
+const FALLBACK_LABE_NORTH = [
+  [50.6776, 14.1170],
+  [50.6766, 14.1225],
+  [50.6758, 14.1278],
+  [50.6749, 14.1318],
+  [50.6728, 14.1342],
+  [50.67125, 14.13660],
+  [50.67024, 14.13830],
+  [50.66951, 14.13982],
+  [50.66886, 14.14223],
+  [50.66822, 14.14606],
+  [50.66789, 14.14919],
+  [50.66760, 14.15500],
+  [50.66730, 14.16450],
+];
+const FALLBACK_LABE_SOUTH = [
+  [50.6764, 14.1170],
+  [50.6754, 14.1225],
+  [50.6746, 14.1278],
+  [50.6738, 14.1318],
+  [50.6718, 14.1338],
+  [50.6700, 14.1355],
+  [50.66880, 14.13860],
+  [50.66790, 14.14182],
+  [50.66722, 14.14536],
+  [50.66678, 14.14869],
+  [50.66640, 14.15500],
+  [50.66620, 14.16450],
+];
+
+async function fetchSharedLabeWay() {
+  try {
+    console.log('Fetching real OSM Labe polygon (way 30788644)...');
+    const data = await queryOverpass('[out:json][timeout:30];way(30788644);out body;>;out skel qt;');
+    const nodes = new Map();
+    let way = null;
+    for (const el of data.elements || []) {
+      if (el.type === 'node') nodes.set(el.id, { lat: el.lat, lon: el.lon });
+      if (el.type === 'way' && el.id === 30788644) way = el;
+    }
+    if (way && Array.isArray(way.nodes) && way.nodes.length > 20) {
+      const coords = way.nodes.map((id) => nodes.get(id)).filter(Boolean);
+      console.log(`  Real Labe polygon loaded: ${coords.length} vertices!`);
+      return coords;
+    }
+  } catch (err) {
+    console.warn(`  WARN: Could not fetch Labe way 30788644 (${err.message}), using verified bank fallback`);
+  }
+  return null;
+}
+
+async function buildZone(cfg, sharedLabeCoords) {
+  console.log(`\n=== Building accurate zone: ${cfg.zoneId} ===`);
   const { bbox, worldW } = cfg;
   const refLat = (bbox.minLat + bbox.maxLat) / 2;
   const cosLat = Math.cos((refLat * Math.PI) / 180);
@@ -251,24 +331,18 @@ async function buildZone(cfg) {
   });
 
   const bbStr = `${bbox.minLat},${bbox.minLon},${bbox.maxLat},${bbox.maxLon}`;
-  const query = `[out:json][timeout:35];(
+  const query = `[out:json][timeout:45];(
     way["highway"](${bbStr});
     way["railway"="rail"](${bbStr});
     way["building"](${bbStr});
-    way["leisure"~"park|pitch|track|playground"](${bbStr});
+    way["leisure"~"park|pitch|track|playground|sports_centre"](${bbStr});
     way["landuse"~"forest|wood|grass|meadow"](${bbStr});
     way["natural"="water"](${bbStr});
     way["waterway"~"stream|river"](${bbStr});
   );out body;>;out skel qt;`;
 
-  let elements = [];
-  try {
-    const data = await queryOverpass(query);
-    elements = data.elements || [];
-  } catch (err) {
-    console.error(`  FAILED Overpass for ${cfg.zoneId}: ${err.message}`);
-    throw err;
-  }
+  const data = await queryOverpass(query);
+  const elements = data.elements || [];
 
   const nodes = new Map();
   for (const el of elements) {
@@ -292,14 +366,14 @@ async function buildZone(cfg) {
     if (rawPts.length < 2) continue;
     const tags = el.tags || {};
 
-    if (tags.highway && !['proposed', 'construction', 'razed'].includes(tags.highway)) {
+    if (tags.highway && !['proposed', 'construction', 'razed', 'abandoned'].includes(tags.highway)) {
       const chains = clipPolyline(rawPts, worldW, worldH);
       const kind = classifyRoad(tags);
       chains.forEach((pts, idx) => {
         roads.push({ id: `osm-rd-${el.id}-${idx}`, name: tags.name || undefined, kind, points: pts });
         if (tags.name && pts.length >= 2) {
           const mid = pts[Math.floor(pts.length / 2)];
-          if (!seenNames.has(tags.name) && mid.x > 100 && mid.x < worldW - 100 && mid.y > 100 && mid.y < worldH - 100) {
+          if (!seenNames.has(tags.name) && mid.x > 110 && mid.x < worldW - 110 && mid.y > 100 && mid.y < worldH - 100) {
             seenNames.set(tags.name, { name: tags.name, x: mid.x, y: mid.y });
           }
         }
@@ -320,7 +394,7 @@ async function buildZone(cfg) {
       const clipped = clipPolygon(rawPts, worldW, worldH);
       if (clipped.length >= 3) {
         const b = getPolygonBounds(clipped);
-        if (b.w >= 8 && b.h >= 8 && b.w < 500 && b.h < 500) {
+        if (b.w >= 8 && b.h >= 8 && b.w < 550 && b.h < 550) {
           buildings.push({ id: `osm-b-${el.id}`, name: tags.name || undefined, kind: 'building', points: clipped });
         }
       }
@@ -340,18 +414,18 @@ async function buildZone(cfg) {
       if (clipped.length >= 3) {
         parkPolygons.push({ id: `osm-m-${el.id}`, name: tags.name || undefined, kind: 'meadow', points: clipped });
       }
-    } else if (tags.natural === 'water' && rawPts.length >= 3) {
+    } else if (tags.natural === 'water' && el.id !== 30788644 && rawPts.length >= 3) {
       const clipped = clipPolygon(rawPts, worldW, worldH);
       if (clipped.length >= 3) {
         const b = getPolygonBounds(clipped);
-        if (b.w < worldW * 0.98 && b.h < worldH * 0.85) {
+        if (b.w < worldW * 0.92 && b.h < worldH * 0.78) {
           riverPolygons.push({ id: `osm-w-${el.id}`, name: tags.name || undefined, kind: 'water', points: clipped });
         }
       }
     }
   }
 
-  // Add stream polygons (Zubrnický / Luční potok) as thin water ribbons if present
+  // Streams as crisp thin water ribbons
   for (const s of streams) {
     if (s.points.length < 2) continue;
     const left = [];
@@ -374,19 +448,31 @@ async function buildZone(cfg) {
     }
   }
 
-  // Optional real Labe strip for Povrly (southern edge)
+  // Real clipped OSM Labe polygon (for Valtířov & Povrly!)
   let labeRiverPolygon;
   let labeSouthBank;
   let labeNorthBank;
-  if (cfg.labeBank) {
-    const north = cfg.labeBank.north.map(([la, lo]) => roundPt(project(la, lo)));
-    const south = cfg.labeBank.south.map(([la, lo]) => roundPt(project(la, lo)));
-    const poly = clipPolygon([...north, ...south.slice().reverse()], worldW, worldH);
-    if (poly.length >= 3) {
-      labeRiverPolygon = poly;
-      labeNorthBank = north;
-      labeSouthBank = south;
-      riverPolygons.unshift({ id: 'labe-real', name: 'Labe', kind: 'water', points: poly });
+  if (cfg.includeLabe) {
+    let rawLabe = null;
+    if (sharedLabeCoords) {
+      const projected = sharedLabeCoords.map((c) => project(c.lat, c.lon));
+      const clipped = clipPolygon(projected, worldW, worldH);
+      if (clipped.length >= 4) {
+        rawLabe = clipped;
+      }
+    }
+    if (!rawLabe) {
+      const north = FALLBACK_LABE_NORTH.map(([la, lo]) => project(la, lo));
+      const south = FALLBACK_LABE_SOUTH.map(([la, lo]) => project(la, lo));
+      rawLabe = clipPolygon([...north, ...south.slice().reverse()], worldW, worldH);
+    }
+    if (rawLabe && rawLabe.length >= 4) {
+      labeRiverPolygon = rawLabe;
+      const banks = extractLabeBanks(rawLabe, worldW, worldH);
+      labeNorthBank = banks.north;
+      labeSouthBank = banks.south;
+      riverPolygons.unshift({ id: 'labe-real', name: 'Labe', kind: 'water', points: rawLabe });
+      console.log(`  Labe clipped: ${rawLabe.length} pts (north=${banks.north.length}, south=${banks.south.length})`);
     }
   }
 
@@ -413,13 +499,19 @@ async function buildZone(cfg) {
     };
   }
 
+  // Extra real-world station markers (rendered neatly on map)
+  const extraMarks = (cfg.extraMarks || []).map((em) => ({
+    ...em,
+    ...roundPt(project(em.lat, em.lon)),
+  }));
+
   // Portals
   const portals = cfg.portals.map((p) => {
     const pos = roundPt(project(p.lat, p.lon));
     return {
       id: p.id,
       targetZone: p.targetZone,
-      pos: { x: Math.round(clamp(pos.x, 70, worldW - 70)), y: Math.round(clamp(pos.y, 70, worldH - 70)) },
+      pos: { x: Math.round(clamp(pos.x, 76, worldW - 76)), y: Math.round(clamp(pos.y, 76, worldH - 76)) },
       label: p.label,
       sublabel: p.sublabel,
       icon: p.icon,
@@ -427,7 +519,7 @@ async function buildZone(cfg) {
     };
   });
 
-  // Optional oval (Valtířov Pískovna!)
+  // Optional real Valtířov Pískovna oval
   const piskovnaOval = cfg.oval
     ? {
         cx: Math.round(project(cfg.oval.lat, cfg.oval.lon).x),
@@ -437,13 +529,12 @@ async function buildZone(cfg) {
       }
     : undefined;
 
-  // Collectible positions (exported so worldContent can reference exact positions)
+  // Collectibles
   const collectiblePositions = {};
   for (const col of cfg.collectibles) {
     collectiblePositions[col.id] = roundPt(project(col.lat, col.lon));
   }
 
-  // Helper: nearest point on existing roads
   function findNearestRoadPoint(pt) {
     let best = null;
     let bestDist = Infinity;
@@ -466,7 +557,7 @@ async function buildZone(cfg) {
     return best ? { pt: roundPt(best), dist: bestDist } : null;
   }
 
-  // Ensure access paths for all anchors, portals & collectibles
+  // Short access footpaths only when anchor/portal/collectible sits slightly off a real road
   for (const [id, anc] of Object.entries(anchors)) {
     const near = findNearestRoadPoint(anc.interactPos);
     if (near && near.dist > 14) {
@@ -486,7 +577,7 @@ async function buildZone(cfg) {
     }
   }
 
-  // BFS walkability verification & auto-bridging
+  // BFS walkability verification & minimal nearest-component bridging
   const CELL = 4;
   const GW = Math.ceil(worldW / CELL);
   const GH = Math.ceil(worldH / CELL);
@@ -523,11 +614,11 @@ async function buildZone(cfg) {
   for (let round = 0; round < 16; round++) {
     const mask = new Uint8Array(GW * GH);
     for (const r of roads) {
-      const hw = r.kind === 'main' ? 36 : r.kind === 'local' ? 32 : r.kind === 'cycleway' ? 30 : 26;
+      const hw = r.kind === 'main' ? 38 : r.kind === 'local' ? 34 : r.kind === 'cycleway' ? 32 : 28;
       for (let i = 0; i < r.points.length - 1; i++) stampSeg(mask, r.points[i], r.points[i + 1], hw);
     }
     for (const anc of Object.values(anchors)) stampCircle(mask, anc.interactPos.x, anc.interactPos.y, 48);
-    for (const p of portals) stampCircle(mask, p.pos.x, p.pos.y, 44);
+    for (const p of portals) stampCircle(mask, p.pos.x, p.pos.y, 48);
     for (const cpos of Object.values(collectiblePositions)) stampCircle(mask, cpos.x, cpos.y, 34);
 
     const visited = new Uint8Array(GW * GH);
@@ -569,22 +660,22 @@ async function buildZone(cfg) {
       break;
     }
     const target = unreached[0];
+    // Find nearest reached real road vertex first (looks much cleaner than arbitrary cell)
     let bestPt = startPt;
     let bestD = Infinity;
-    for (let gy = 0; gy < GH; gy += 3) {
-      const wy = gy * CELL + CELL * 0.5;
-      for (let gx = 0; gx < GW; gx += 3) {
-        if (!visited[gy * GW + gx]) continue;
-        const wx = gx * CELL + CELL * 0.5;
-        const d = Math.hypot(wx - target.pos.x, wy - target.pos.y);
-        if (d < bestD) { bestD = d; bestPt = { x: wx, y: wy }; }
+    for (const r of roads) {
+      for (const p of r.points) {
+        if (reached(p)) {
+          const d = dist(p, target.pos);
+          if (d < bestD) { bestD = d; bestPt = p; }
+        }
       }
     }
     roads.push({ id: `bridge-${target.label}-${round}`, kind: 'footway', points: [roundPt(bestPt), roundPt(target.pos)] });
     console.log(`  Auto-bridged ${target.label} (${Math.round(bestD)}px)`);
   }
 
-  // Building colliders (compact, skipping anchor footprints that overlap interactPos)
+  // Building colliders (compact)
   const colliders = [];
   for (const b of buildings) {
     const r = getPolygonBounds(b.points);
@@ -621,42 +712,53 @@ async function buildZone(cfg) {
     ...(piskovnaOval ? { piskovnaOval } : {}),
     ferryDock: portals[0]?.pos ?? Object.values(anchors)[0].interactPos,
     signposts,
+    extraMarks,
     collectiblePositions,
   };
 
   const outFile = path.join(DATA_DIR, `${cfg.zoneId}Map.json`);
   fs.writeFileSync(outFile, JSON.stringify(output, null, 2), 'utf8');
   console.log(`  Saved ${outFile}: roads=${roads.length}, rails=${rails.length}, buildings=${buildings.length}, parks=${parkPolygons.length}, river=${riverPolygons.length}, trees=${trees.length}`);
-  console.log('  collectiblePositions:', collectiblePositions);
   for (const [k, a] of Object.entries(anchors)) {
     console.log(`    ${k}: pos=(${a.pos.x},${a.pos.y}) interact=(${a.interactPos.x},${a.interactPos.y})`);
   }
   for (const p of portals) {
-    console.log(`    portal ${p.id}: pos=(${p.pos.x},${p.pos.y})`);
+    console.log(`    portal ${p.id} -> ${p.targetZone}: pos=(${p.pos.x},${p.pos.y})`);
   }
 }
 
 const ZONES_CFG = [
   {
     zoneId: 'valtirov',
-    bbox: { minLat: 50.6708, maxLat: 50.6758, minLon: 14.1180, maxLon: 14.1342 },
-    worldW: 2200,
-    seed: 202601,
+    bbox: { minLat: 50.6704, maxLat: 50.6768, minLon: 14.1180, maxLon: 14.1362 },
+    worldW: 2400,
+    seed: 202611,
+    includeLabe: true,
     anchors: [
-      { id: 'valtirov_piskovna', lat: 50.67346, lon: 14.13106, w: 120, h: 80, ox: -88, oy: 18 },
+      { id: 'valtirov_piskovna', lat: 50.67346, lon: 14.13106, w: 120, h: 80, ox: -92, oy: 16 },
       { id: 'valtirov_kopecek', lat: 50.67287, lon: 14.12145, w: 100, h: 68, ox: 0, oy: 56 },
-      { id: 'valtirov_hrobka', lat: 50.67324, lon: 14.12005, w: 112, h: 86, ox: 72, oy: 24 },
+      { id: 'valtirov_hrobka', lat: 50.67324, lon: 14.12005, w: 112, h: 86, ox: 74, oy: 22 },
     ],
     portals: [
       {
         id: 'to_velke_brezno',
         targetZone: 'velke_brezno',
-        lat: 50.67355,
-        lon: 14.13335,
+        lat: 50.67135,
+        lon: 14.13490,
         label: 'Velké Březno',
         sublabel: 'Labská stezka č. 2',
         icon: '🚲',
         transport: 'bike',
+      },
+      {
+        id: 'to_povrly',
+        targetZone: 'povrly',
+        lat: 50.67410,
+        lon: 14.13335,
+        label: 'Povrly & Kozí vrch',
+        sublabel: 'Přes Labe / Neštědice',
+        icon: '⛰️',
+        transport: 'ferry',
       },
     ],
     oval: { lat: 50.67346, lon: 14.13106, rxM: 64, ryM: 36 },
@@ -664,64 +766,75 @@ const ZONES_CFG = [
       { id: 'kolecko', lat: 50.67417, lon: 14.13071 },
     ],
     signposts: [
-      { lat: 50.67395, lon: 14.13106, text: 'Areál Pískovna', sub: 'In-line okruh ~500 m' },
       { lat: 50.67252, lon: 14.12188, text: 'Valtířov žst.', sub: 'Trať Ústí – Děčín' },
+    ],
+    extraMarks: [
+      { text: 'Valtířov žst.', icon: '🚉', lat: 50.67241, lon: 14.12193 },
     ],
   },
   {
     zoneId: 'povrly',
-    bbox: { minLat: 50.6674, maxLat: 50.6774, minLon: 14.1345, maxLon: 14.1488 },
-    worldW: 2000,
-    seed: 202602,
+    bbox: { minLat: 50.6672, maxLat: 50.6772, minLon: 14.1348, maxLon: 14.1632 },
+    worldW: 2800,
+    seed: 202612,
+    includeLabe: true,
     anchors: [
-      { id: 'povrly_privoz', lat: 50.66838, lon: 14.14606, w: 86, h: 52, ox: 0, oy: -48 },
-      { id: 'povrly_nestedice', lat: 50.67019, lon: 14.13999, w: 112, h: 68, ox: 0, oy: 56 },
-      { id: 'povrly_kozivrch', lat: 50.67582, lon: 14.13684, w: 100, h: 72, ox: 52, oy: 44 },
+      { id: 'povrly_privoz', lat: 50.66828, lon: 14.14606, w: 86, h: 52, ox: 0, oy: -48 },
+      { id: 'povrly_nestedice', lat: 50.67254, lon: 14.16071, w: 120, h: 74, ox: -82, oy: 24 },
+      { id: 'povrly_kozivrch', lat: 50.67582, lon: 14.13684, w: 100, h: 72, ox: 56, oy: 44 },
     ],
     portals: [
       {
         id: 'to_velke_brezno',
         targetZone: 'velke_brezno',
-        lat: 50.66826,
-        lon: 14.14612,
+        lat: 50.66838,
+        lon: 14.14765,
         label: 'Velké Březno',
         sublabel: 'Přívoz přes Labe',
         icon: '⛴️',
         transport: 'ferry',
       },
+      {
+        id: 'to_valtirov',
+        targetZone: 'valtirov',
+        lat: 50.67019,
+        lon: 14.13815,
+        label: 'Valtířov',
+        sublabel: 'Pískovna & hrobka',
+        icon: '🚲',
+        transport: 'bike',
+      },
+      {
+        id: 'to_zubrnice',
+        targetZone: 'zubrnice',
+        lat: 50.67058,
+        lon: 14.15680,
+        label: 'Zubrnice',
+        sublabel: 'Údolím na T3 / skanzen',
+        icon: '🚂',
+        transport: 'train',
+      },
     ],
-    labeBank: {
-      north: [
-        [50.67125, 14.13660],
-        [50.67024, 14.13830],
-        [50.66951, 14.13982],
-        [50.66886, 14.14223],
-        [50.66822, 14.14606],
-        [50.66789, 14.14900],
-      ],
-      south: [
-        [50.67010, 14.13450],
-        [50.66880, 14.13860],
-        [50.66790, 14.14182],
-        [50.66742, 14.14584],
-        [50.66735, 14.14900],
-      ],
-    },
     collectibles: [
       { id: 'znelce', lat: 50.67525, lon: 14.13775 },
     ],
     signposts: [
-      { lat: 50.67595, lon: 14.13735, text: 'Kozí vrch · 379 m', sub: 'Vyhlídka na Labe' },
-      { lat: 50.67095, lon: 14.13804, text: '↑ Povrly', sub: 'Neštědice' },
+      { lat: 50.67595, lon: 14.13745, text: 'Kozí vrch · 379 m', sub: 'Vyhlídka na Labe' },
+      { lat: 50.67055, lon: 14.14015, text: 'Neštědice žst.', sub: 'Zastávka pod Kozím vrchem' },
+    ],
+    extraMarks: [
+      { text: 'Neštědice žst.', icon: '🚉', lat: 50.67019, lon: 14.13999 },
+      { text: 'Nádraží Povrly', icon: '🚉', lat: 50.67058, lon: 14.15680 },
     ],
   },
   {
     zoneId: 'zubrnice',
-    bbox: { minLat: 50.6460, maxLat: 50.6512, minLon: 14.2162, maxLon: 14.2248 },
-    worldW: 1800,
-    seed: 202603,
+    bbox: { minLat: 50.6460, maxLat: 50.6514, minLon: 14.2158, maxLon: 14.2250 },
+    worldW: 1900,
+    seed: 202613,
+    includeLabe: false,
     anchors: [
-      { id: 'zubrnice_nadrazi', lat: 50.64698, lon: 14.21755, w: 120, h: 68, ox: 72, oy: 12 },
+      { id: 'zubrnice_nadrazi', lat: 50.64698, lon: 14.21755, w: 120, h: 68, ox: 74, oy: 12 },
       { id: 'zubrnice_skanzen', lat: 50.64884, lon: 14.22125, w: 126, h: 80, ox: -10, oy: 62 },
       { id: 'zubrnice_kostel', lat: 50.64903, lon: 14.21988, w: 96, h: 72, ox: 58, oy: 36 },
     ],
@@ -736,23 +849,38 @@ const ZONES_CFG = [
         icon: '🚂',
         transport: 'train',
       },
+      {
+        id: 'to_povrly',
+        targetZone: 'povrly',
+        lat: 50.65045,
+        lon: 14.22115,
+        label: 'Povrly & Kozí vrch',
+        sublabel: 'Údolím přes středohoří',
+        icon: '⛰️',
+        transport: 'bike',
+      },
     ],
     collectibles: [
       { id: 'zvonek_skanzen', lat: 50.64785, lon: 14.21994 },
     ],
     signposts: [
-      { lat: 50.64945, lon: 14.22060, text: 'Muzeum v přírodě', sub: 'Lidová architektura' },
+      { lat: 50.64955, lon: 14.22060, text: 'Muzeum v přírodě', sub: 'Lidová architektura' },
       { lat: 50.64799, lon: 14.22399, text: 'Kaple sv. Trojice', sub: 'Směr Týniště' },
+    ],
+    extraMarks: [
+      { text: 'Hostinec U Pernekrů', icon: '🍽️', lat: 50.64785, lon: 14.21994 },
     ],
   },
 ];
 
 async function main() {
+  const sharedLabeCoords = await fetchSharedLabeWay();
+  await sleep(900);
   for (const cfg of ZONES_CFG) {
-    await buildZone(cfg);
+    await buildZone(cfg, sharedLabeCoords);
     await sleep(1200);
   }
-  console.log('\nAll 3 extra village maps generated successfully!');
+  console.log('\nAll 3 accurate interconnected village maps generated!');
 }
 
 main().catch((err) => {
